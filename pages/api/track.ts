@@ -1,5 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { supabase } from '../../lib/supabaseClient';
+import { supabaseAdmin as supabase } from '../../lib/supabaseAdmin';
 import crypto from 'crypto';
 
 export const config = {
@@ -8,7 +8,7 @@ export const config = {
   },
 };
 
-async function readJsonBody(req: NextApiRequest): Promise<Record<string, any> | null> {
+async function readJsonBody(req: NextApiRequest): Promise<Record<string, unknown> | null> {
   const chunks: Uint8Array[] = [];
   for await (const chunk of req) {
     chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
@@ -42,16 +42,24 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const { eventType, eventData, userAgent } = payload;
 
-  if (!eventType) {
+  const VALID_EVENTS = ['word_view', 'ai_details_view', 'search', 'user_submission'];
+  if (typeof eventType !== 'string' || !VALID_EVENTS.includes(eventType)) {
     return res.status(204).end();
   }
+
+  const safeEventData = eventData && typeof eventData === 'object' ? eventData : {};
+  if (JSON.stringify(safeEventData).length > 2048) {
+    return res.status(204).end();
+  }
+
+  const safeUserAgent = typeof userAgent === 'string' ? userAgent.slice(0, 256) : '';
 
   const forwarded = req.headers['x-forwarded-for'];
   const ip = typeof forwarded === 'string' ? forwarded.split(/, /)[0] : req.socket.remoteAddress || 'unknown';
 
   const today = new Date().toISOString().split('T')[0];
   const secureSalt = process.env.NEXT_PUBLIC_SUPABASE_URL || 'salt';
-  const sessionId = crypto.createHash('sha256').update(`${ip}-${userAgent}-${today}-${secureSalt}`).digest('hex').substring(0, 16);
+  const sessionId = crypto.createHash('sha256').update(`${ip}-${safeUserAgent}-${today}-${secureSalt}`).digest('hex').substring(0, 16);
 
   try {
     const { error } = await supabase
@@ -59,9 +67,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       .insert([
         {
           event_type: eventType,
-          event_data: eventData || {},
+          event_data: safeEventData,
           session_id: sessionId,
-          user_agent: userAgent,
+          user_agent: safeUserAgent,
         },
       ]);
 
@@ -70,8 +78,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     return res.status(200).json({ success: true });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Analytics Error:', error);
-    return res.status(500).json({ error: `Internal server error: ${error.message || 'Error tracking event'}` });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 }

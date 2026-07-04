@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Word } from '../../types/types';
 import SubmissionModal from '../ui/SubmissionModal';
+import Toast from '../ui/Toast';
 import { trackEvent } from '../../lib/analytics';
 import { getWordMeaning, getAiEtymology, TdkMeaning } from '../../lib/api';
 
@@ -19,15 +20,39 @@ interface RightDetailPanelProps {
   zIndex?: number;
 }
 
-const getFlagUrl = (lang: string) => {
-  const codeMap: Record<string, string> = {
-    'Fransızca': 'fr', 'Türkçe': 'tr', 'Farsça': 'ir', 'İtalyanca': 'it', 'İngilizce': 'gb',
-    'Arapça': 'sa', 'Almanca': 'de', 'Yunanca': 'gr', 'Hırvatça': 'hr', 'Çekçe': 'cz',
-    'Japonca': 'jp', 'İspanyolca': 'es', 'Rusça': 'ru', 'Bulgarca': 'bg', 'Macarca': 'hu',
-    'Moğolca': 'mn', 'Sogdca': 'ir', 'Rumca': 'gr', 'Sırpça': 'rs', 'Latince': 'va'
-  };
-  const code = codeMap[lang];
-  return code ? `https://flagcdn.com/w40/${code}.png` : null;
+const FLAG_CODES: Record<string, string> = {
+  'Fransızca': 'fr', 'Türkçe': 'tr', 'Farsça': 'ir', 'İtalyanca': 'it', 'İngilizce': 'gb',
+  'Arapça': 'sa', 'Almanca': 'de', 'Yunanca': 'gr', 'Hırvatça': 'hr', 'Çekçe': 'cz',
+  'Japonca': 'jp', 'İspanyolca': 'es', 'Rusça': 'ru', 'Bulgarca': 'bg', 'Macarca': 'hu',
+  'Moğolca': 'mn', 'Sogdca': 'ir', 'Rumca': 'gr', 'Sırpça': 'rs', 'Latince': 'va',
+  'Azerbaycan Türkçesi': 'az', 'Ermenice': 'am', 'İbranice': 'il', 'Portekizce': 'pt',
+  'Çince': 'cn',
+};
+
+const cancelSpeech = () => {
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+};
+
+const chipColor = (lang: string) => {
+  let h = 0;
+  for (const ch of lang) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return `hsl(${h}, 45%, 42%)`;
+};
+
+const LangIcon = ({ lang }: { lang: string }) => {
+  const code = FLAG_CODES[lang];
+  if (code) {
+    return <img src={`https://flagcdn.com/w40/${code}.png`} alt={lang} style={{ width: '20px', height: '15px', borderRadius: '2px', objectFit: 'cover' }} />;
+  }
+  return (
+    <span aria-hidden style={{
+      width: '18px', height: '18px', borderRadius: '50%', backgroundColor: chipColor(lang),
+      color: 'white', fontSize: '0.65rem', fontWeight: 800, display: 'inline-flex',
+      alignItems: 'center', justifyContent: 'center', flexShrink: 0, lineHeight: 1,
+    }}>
+      {lang.charAt(0).toLocaleUpperCase('tr-TR')}
+    </span>
+  );
 };
 
 const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
@@ -57,6 +82,8 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalType, setModalType] = useState<'suggestion' | 'report'>('suggestion');
   const [isReported, setIsReported] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const clearToast = useCallback(() => setToastMsg(null), []);
   const lastLoadedWordKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -68,7 +95,7 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
       return () => {
         isMounted = false;
         controller.abort();
-        window.speechSynthesis.cancel();
+        cancelSpeech();
       };
     }
 
@@ -77,7 +104,7 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
       return () => {
         isMounted = false;
         controller.abort();
-        window.speechSynthesis.cancel();
+        cancelSpeech();
       };
     }
     lastLoadedWordKeyRef.current = stableWordKey;
@@ -112,7 +139,7 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
     return () => {
       isMounted = false;
       controller.abort();
-      window.speechSynthesis.cancel();
+      cancelSpeech();
     };
   }, [word?.id, word?.word, word?.originLanguage]);
 
@@ -142,7 +169,7 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
 
   const handleSpeak = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!word) return;
+    if (!word || !('speechSynthesis' in window)) return;
     const utterance = new SpeechSynthesisUtterance(word.word);
     utterance.lang = 'tr-TR';
     utterance.onstart = () => setIsPlaying(true);
@@ -158,8 +185,8 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
       const data = await getAiEtymology(word.word);
       setAiDetails(data.details || "Analiz yapılamadı.");
       trackEvent('ai_details_view', { word: word.word, id: word.id });
-    } catch (error: any) {
-      setAiError(error?.message || "Bağlantı hatası. Lütfen tekrar deneyin.");
+    } catch (error) {
+      setAiError(error instanceof Error && error.message ? error.message : "Bağlantı hatası. Lütfen tekrar deneyin.");
     } finally {
       setIsAiLoading(false);
     }
@@ -167,7 +194,7 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
 
   const handleOpenSuggestion = () => { setModalType('suggestion'); setIsModalOpen(true); };
   const handleOpenReport = () => { setModalType('report'); setIsModalOpen(true); };
-  const handleSuccess = () => { if (modalType === 'report') setIsReported(true); alert('Bildiriminiz başarıyla gönderildi, teşekkürler!'); };
+  const handleSuccess = () => { if (modalType === 'report') setIsReported(true); setToastMsg('Bildiriminiz başarıyla gönderildi, teşekkürler!'); };
 
   const handleBadgeClick = (type: 'language' | 'period', value: string) => {
     if (type === 'language') {
@@ -301,9 +328,9 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
                 </button>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                <span className="shiny-effect" style={getBadgeStyle('language', (word as any).ultimateOriginLanguage || word.originLanguage)} title="Köken Dil" onClick={() => handleBadgeClick('language', (word as any).ultimateOriginLanguage || word.originLanguage)}>
-                  {getFlagUrl((word as any).ultimateOriginLanguage || word.originLanguage) && <img src={getFlagUrl((word as any).ultimateOriginLanguage || word.originLanguage)!} alt={(word as any).ultimateOriginLanguage || word.originLanguage} style={{ width: '20px', height: '15px', borderRadius: '2px', objectFit: 'cover' }} />}
-                  <span style={{ color: 'inherit' }}>{(word as any).ultimateOriginLanguage || word.originLanguage}</span>
+                <span className="shiny-effect" style={getBadgeStyle('language', word.ultimateOriginLanguage || word.originLanguage)} title="Köken Dil" onClick={() => handleBadgeClick('language', word.ultimateOriginLanguage || word.originLanguage)}>
+                  <LangIcon lang={word.ultimateOriginLanguage || word.originLanguage} />
+                  <span style={{ color: 'inherit' }}>{word.ultimateOriginLanguage || word.originLanguage}</span>
                 </span>
 
 
@@ -383,6 +410,11 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
                     </div>
                   ))
                 )}
+                {!isLoading && liveData?.example && (
+                  <p style={{ ...textStyle, fontStyle: 'italic', color: 'var(--sidebar-text-secondary)', margin: '2px 4px 0' }}>
+                    “{liveData.example}”
+                  </p>
+                )}
               </div>
             </div>
 
@@ -395,14 +427,14 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
               <div style={{ backgroundColor: 'var(--etymology-section-bg)', borderRadius: '12px', padding: '16px', marginBottom: '16px', border: '1px solid var(--sidebar-border-color)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span style={{ fontSize: '0.85rem', color: 'var(--sidebar-text-secondary)', fontWeight: 600 }}>Köken Dil:</span>
-                <span style={{ fontSize: '0.95rem', fontWeight: 700, ...getGlowStyle((word as any).ultimateOriginLanguage || word.originLanguage) }}>{(word as any).ultimateOriginLanguage || word.originLanguage}</span>
+                <span style={{ fontSize: '0.95rem', fontWeight: 700, ...getGlowStyle(word.ultimateOriginLanguage || word.originLanguage) }}>{word.ultimateOriginLanguage || word.originLanguage}</span>
                 </div>
-                {((word as any).immediateSourceLanguage && (word as any).immediateSourceLanguage !== 'Unknown' && (word as any).immediateSourceLanguage !== ((word as any).ultimateOriginLanguage || word.originLanguage)) && (
+                {(word.immediateSourceLanguage && word.immediateSourceLanguage !== 'Unknown' && word.immediateSourceLanguage !== (word.ultimateOriginLanguage || word.originLanguage)) && (
                   <>
                     <hr style={{ border: 'none', borderBottom: '1px solid rgba(255,255,255,0.05)', margin: 0 }} />
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span style={{ fontSize: '0.85rem', color: 'var(--sidebar-text-secondary)', fontWeight: 600 }}>Geçiş Dili:</span>
-                      <span style={{ fontSize: '0.95rem', fontWeight: 700, ...getGlowStyle((word as any).immediateSourceLanguage) }}>{(word as any).immediateSourceLanguage}</span>
+                      <span style={{ fontSize: '0.95rem', fontWeight: 700, ...getGlowStyle(word.immediateSourceLanguage) }}>{word.immediateSourceLanguage}</span>
                     </div>
                   </>
                 )}
@@ -565,6 +597,7 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
             </button>
           </div>
           <SubmissionModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} type={modalType} wordName={word.word} wordId={word.id} onSuccess={handleSuccess} />
+          <Toast message={toastMsg} onDone={clearToast} />
         </>
       )}
     </div>

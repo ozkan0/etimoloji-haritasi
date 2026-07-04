@@ -15,6 +15,13 @@ interface LeftSidebarProps {
   zIndex?: number;
 }
 
+const onKeyActivate = (handler: () => void) => (e: React.KeyboardEvent) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    handler();
+  }
+};
+
 // --- CUSTOM DROPDOWN ---
 interface DropdownProps {
   options: string[];
@@ -40,6 +47,14 @@ const CustomDropdown: React.FC<DropdownProps> = ({ options, value, onChange }) =
     <div ref={containerRef} style={{ position: 'relative', width: '100%' }}>
       <div
         onClick={() => setIsOpen(!isOpen)}
+        role="button"
+        tabIndex={0}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setIsOpen(!isOpen); }
+          if (e.key === 'Escape') setIsOpen(false);
+        }}
         style={{
           width: '100%', padding: '12px 16px', borderRadius: '10px',
           border: isOpen ? '1px solid var(--detailspanel-header-bg)' : '1px solid var(--sidebar-border-color)',
@@ -56,11 +71,15 @@ const CustomDropdown: React.FC<DropdownProps> = ({ options, value, onChange }) =
           position: 'absolute', top: '110%', left: 0, width: '100%', maxHeight: '250px', overflowY: 'auto',
           backgroundColor: 'var(--sidebar-main-bg)', border: '1px solid var(--sidebar-border-color)',
           borderRadius: '10px', boxShadow: '0 10px 25px rgba(0,0,0,0.3)', zIndex: 1005, padding: '5px'
-        }} className="custom-dropdown-menu">
+        }} className="custom-dropdown-menu" role="listbox">
           {options.map((opt) => (
             <div
               key={opt}
               onClick={() => { onChange(opt); setIsOpen(false); }}
+              role="option"
+              aria-selected={opt === value}
+              tabIndex={0}
+              onKeyDown={onKeyActivate(() => { onChange(opt); setIsOpen(false); })}
               className="dropdown-item"
               style={{
                 padding: '10px 12px', borderRadius: '6px', fontSize: '0.85rem', cursor: 'pointer',
@@ -97,6 +116,8 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSe
   const [activePeriodFilter, setActivePeriodFilter] = useState<'Tüm Dönemler' | 'O. Öncesi' | 'Osmanlı' | 'Cumhuriyet'>('Tüm Dönemler');
   const [languageMode, setLanguageMode] = useState<'origin' | 'immediate'>('origin');
 
+  const [isFilteredListActive, setIsFilteredListActive] = useState(false);
+
   const [currentPage, setCurrentPage] = useState(1);
   const RESULTS_PER_PAGE = 20;
 
@@ -111,7 +132,9 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSe
         setActiveLanguageFilter(prev => prev === externalFilterTrigger.value ? 'Tüm Diller' : externalFilterTrigger.value);
       } else if (externalFilterTrigger.type === 'period') {
         const normalizedPeriod = normalizePeriodLabel(externalFilterTrigger.value);
-        setActivePeriodFilter(prev => prev === normalizedPeriod ? 'Tüm Dönemler' : normalizedPeriod as any);
+        if (normalizedPeriod === 'O. Öncesi' || normalizedPeriod === 'Osmanlı' || normalizedPeriod === 'Cumhuriyet') {
+          setActivePeriodFilter(prev => prev === normalizedPeriod ? 'Tüm Dönemler' : normalizedPeriod);
+        }
       }
     }
   }, [externalFilterTrigger]);
@@ -145,8 +168,6 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSe
   }, [searchQuery]);
 
   // --- FILTER LOGIC (LIST) ---
-  const [isFilteredListActive, setIsFilteredListActive] = useState(false);
-
   const filteredWordsForList = useMemo(() => {
     const dataSource = (searchQuery.trim() || isFilteredListActive) ? searchResults : allWords;
     return [...dataSource];
@@ -244,7 +265,7 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSe
     setSearchQuery('');
 
     try {
-      const results = await wordService.fetchFilteredWords(activeLanguageFilter, normalizePeriodLabel(activePeriodFilter), languageMode, 300);
+      const results = await wordService.fetchFilteredWords(activeLanguageFilter, normalizePeriodLabel(activePeriodFilter), languageMode, 1000);
       setSearchResults(results);
       setIsFilteredListActive(true);
     } catch (e) {
@@ -335,7 +356,9 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSe
         </div>
 
         <div style={searchContainerStyle}>
-          <svg onClick={handleExecuteSearch} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.7, cursor: 'pointer' }}><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <button onClick={handleExecuteSearch} aria-label="Ara" style={{ background: 'none', border: 'none', padding: 0, color: 'inherit', display: 'flex', alignItems: 'center' }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.7, cursor: 'pointer' }}><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          </button>
           <input
             className="modern-input"
             type="text"
@@ -362,21 +385,39 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSe
               <div
                 style={getSegmentStyle('Köken Dil', languageMode === 'origin')}
                 onClick={() => { setLanguageMode('origin'); setActiveLanguageFilter('Tüm Diller'); }}
+                role="button"
+                tabIndex={0}
+                aria-pressed={languageMode === 'origin'}
+                onKeyDown={onKeyActivate(() => { setLanguageMode('origin'); setActiveLanguageFilter('Tüm Diller'); })}
               >
                 Köken Dil
               </div>
-              <div 
-                style={getSegmentStyle('Geçiş Dili', languageMode === 'immediate')} 
+              <div
+                style={getSegmentStyle('Geçiş Dili', languageMode === 'immediate')}
                 onClick={() => { setLanguageMode('immediate'); setActiveLanguageFilter('Tüm Diller'); }}
+                role="button"
+                tabIndex={0}
+                aria-pressed={languageMode === 'immediate'}
+                onKeyDown={onKeyActivate(() => { setLanguageMode('immediate'); setActiveLanguageFilter('Tüm Diller'); })}
               >
                 Geçiş Dili
               </div>
             </div>
 
             <div style={segmentContainerStyle}>
-              <div style={getSegmentStyle('O. Öncesi', activePeriodFilter === 'O. Öncesi')} onClick={() => setActivePeriodFilter(prev => prev === 'O. Öncesi' ? 'Tüm Dönemler' : 'O. Öncesi')}>O. Öncesi</div>
-              <div style={getSegmentStyle('Osmanlı', activePeriodFilter === 'Osmanlı')} onClick={() => setActivePeriodFilter(prev => prev === 'Osmanlı' ? 'Tüm Dönemler' : 'Osmanlı')}>Osmanlı</div>
-              <div style={getSegmentStyle('Cumhuriyet', activePeriodFilter === 'Cumhuriyet')} onClick={() => setActivePeriodFilter(prev => prev === 'Cumhuriyet' ? 'Tüm Dönemler' : 'Cumhuriyet')}>Cumhuriyet</div>
+              {(['O. Öncesi', 'Osmanlı', 'Cumhuriyet'] as const).map(period => (
+                <div
+                  key={period}
+                  style={getSegmentStyle(period, activePeriodFilter === period)}
+                  onClick={() => setActivePeriodFilter(prev => prev === period ? 'Tüm Dönemler' : period)}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={activePeriodFilter === period}
+                  onKeyDown={onKeyActivate(() => setActivePeriodFilter(prev => prev === period ? 'Tüm Dönemler' : period))}
+                >
+                  {period}
+                </div>
+              ))}
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '2px', gap: '8px' }}>
@@ -420,10 +461,10 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSe
         )}
         
         {!isSearching && paginatedWords.map(word => (
-          <li key={`${word.id}-${word.word}`} onClick={() => onWordSelect(word)} style={wordItemStyle} onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--sidebar-item-hover-bg)'; e.currentTarget.style.borderLeft = '4px solid var(--sidebar-header-bg)'; }} onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.borderLeft = '4px solid transparent'; }}>
+          <li key={`${word.id}-${word.word}`} onClick={() => onWordSelect(word)} role="button" tabIndex={0} onKeyDown={onKeyActivate(() => onWordSelect(word))} style={wordItemStyle} onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--sidebar-item-hover-bg)'; e.currentTarget.style.borderLeft = '4px solid var(--sidebar-header-bg)'; }} onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.borderLeft = '4px solid transparent'; }}>
             <div style={{ fontWeight: 700, fontSize: '1rem' }}>{word.word}</div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2px' }}>
-              <small style={wordDetailStyle}>{(word as any).ultimateOriginLanguage || word.originLanguage}</small>
+              <small style={wordDetailStyle}>{word.ultimateOriginLanguage || word.originLanguage}</small>
               <small style={wordDetailStyle}>{word.period}</small>
             </div>
           </li>
@@ -463,7 +504,7 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSe
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'relative', zIndex: 2 }}>
             <div className="word-of-the-day-title" style={{ fontSize: '1.4rem', letterSpacing: '0.5px', color: 'var(--etymology-text)' }}>{dailyWord.word}</div>
-            <div className="word-of-the-day-lang" style={{ border: '1px solid rgba(255, 255, 255, 0.2)', background: 'rgba(255, 255, 255, 0.05)', backdropFilter: 'blur(4px)' }}>{(dailyWord as any).ultimateOriginLanguage || dailyWord.originLanguage}</div>
+            <div className="word-of-the-day-lang" style={{ border: '1px solid rgba(255, 255, 255, 0.2)', background: 'rgba(255, 255, 255, 0.05)', backdropFilter: 'blur(4px)' }}>{dailyWord.ultimateOriginLanguage || dailyWord.originLanguage}</div>
           </div>
         </div>
       )}

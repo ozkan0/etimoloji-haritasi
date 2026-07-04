@@ -1,5 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { supabase } from '../../lib/supabaseClient';
+import { supabaseAdmin as supabase } from '../../lib/supabaseAdmin';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
@@ -43,7 +43,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (immediate && immediate !== 'Bilinmiyor') immediateSet.add(immediate.trim());
     });
 
-    res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=43200');
+    res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
 
     return res.status(200).json({
       origins: Array.from(originSet).sort((a, b) => a.localeCompare(b, 'tr')),

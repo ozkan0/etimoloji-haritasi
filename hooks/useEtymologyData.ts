@@ -21,7 +21,10 @@ export const useEtymologyData = () => {
     setIsLoading(true);
     setError(null);
     try {
+      const newsPromise = wordService.fetchNewsItems();
       const count = await wordService.getWordCount();
+      const dailyPromise = wordService.fetchDailyWord(count);
+
       const ids = await wordService.fetchAllWordIds(count);
       shuffleInPlace(ids);
       wordIdsRef.current = ids;
@@ -36,17 +39,17 @@ export const useEtymologyData = () => {
         setMapWords([]);
         setSidebarWords([]);
       }
+      setIsLoading(false);
 
-      const daily = await wordService.fetchDailyWord();
-      setDailyWord(daily);
-
-      const news = await wordService.fetchNewsItems();
-      setNewsItems(news);
+      const [daily, news] = await Promise.allSettled([dailyPromise, newsPromise]);
+      if (daily.status === 'fulfilled') setDailyWord(daily.value);
+      else console.error('Daily word fetch error:', daily.reason);
+      if (news.status === 'fulfilled') setNewsItems(news.value);
+      else console.error('News fetch error:', news.reason);
 
     } catch (err) {
       console.error('Data fetch error:', err);
       setError(err instanceof Error ? err.message : 'Failed to fetch etymology data from the server.');
-    } finally {
       setIsLoading(false);
     }
   }, []);

@@ -34,6 +34,13 @@ const SubmissionModal: React.FC<SubmissionModalProps> = ({ isOpen, onClose, type
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !mounted) return null;
 
   const isReport = type === 'report';

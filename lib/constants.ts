@@ -1,8 +1,7 @@
 export const APP_CONFIG = {
   MIN_YEAR: 1000,
-  MAX_YEAR: 2026,
+  MAX_YEAR: new Date().getFullYear(),
   DEFAULT_LIMIT_PER_LANG: 5,
-  INITIAL_MAP_WORD_COUNT: 35,
 };
 
 export const MAP_CONFIG = {
@@ -16,7 +15,8 @@ export const MAP_CONFIG = {
   ] as [[number, number], [number, number]],
   TILES: {
     LIGHT: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-    DARK: (token: string) => `https://{s}.tile.jawg.io/cff409a6-f8fe-4c7b-a746-46097db4ee20/{z}/{x}/{y}{r}.png?access-token=${token}`
+    DARK: (token: string) => `https://{s}.tile.jawg.io/cff409a6-f8fe-4c7b-a746-46097db4ee20/{z}/{x}/{y}{r}.png?access-token=${token}`,
+    DARK_FALLBACK: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
   }
 };
 

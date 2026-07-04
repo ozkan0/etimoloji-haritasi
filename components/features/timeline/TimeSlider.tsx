@@ -14,7 +14,12 @@ const TimeSlider: React.FC<TimeSliderProps> = ({ year, onChange, isLeftOpen, isR
   const maxYear = APP_CONFIG.MAX_YEAR;
 
   const [isPlaying, setIsPlaying] = useState(false);
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const [tickStep, setTickStep] = useState(50);
+  const yearRef = useRef(year);
+
+  useEffect(() => {
+    yearRef.current = year;
+  }, [year]);
 
   const isMaintenanceDisabled = false;
 
@@ -23,28 +28,35 @@ const TimeSlider: React.FC<TimeSliderProps> = ({ year, onChange, isLeftOpen, isR
   };
 
   useEffect(() => {
-    if (isPlaying) {
-      intervalRef.current = setInterval(() => {
-        if (year >= maxYear) {
-          setIsPlaying(false);
-        } else {
-          onChange(year + 1);
-        }
-      }, 50); // Speed of animation
-    } else {
-      if (intervalRef.current) clearInterval(intervalRef.current);
+    if (!isPlaying) return;
+    const interval = setInterval(() => {
+      if (yearRef.current >= maxYear) {
+        setIsPlaying(false);
+      } else {
+        onChange(yearRef.current + 1);
+      }
+    }, 50);
+    return () => clearInterval(interval);
+  }, [isPlaying, maxYear, onChange]);
+
+  useEffect(() => {
+    const update = () => setTickStep(window.innerWidth < 900 ? 100 : 50);
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+
+  const togglePlay = () => {
+    if (!isPlaying && year >= maxYear) {
+      yearRef.current = minYear;
+      onChange(minYear);
     }
-
-    return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-    };
-  }, [isPlaying, maxYear, onChange, year]);
-
-  const togglePlay = () => setIsPlaying(!isPlaying);
+    setIsPlaying(prev => !prev);
+  };
 
   const renderTicks = useMemo(() => {
     const ticks = [];
-    for (let i = minYear; i <= maxYear; i += 50) {
+    for (let i = minYear; i <= maxYear; i += tickStep) {
       const isCentury = i % 100 === 0;
       ticks.push(
         <div
@@ -71,7 +83,7 @@ const TimeSlider: React.FC<TimeSliderProps> = ({ year, onChange, isLeftOpen, isR
       );
     }
     return ticks;
-  }, [minYear, maxYear]);
+  }, [minYear, maxYear, tickStep]);
 
   // --- STYLES ---
   const containerStyle: React.CSSProperties = {
@@ -96,6 +108,7 @@ const TimeSlider: React.FC<TimeSliderProps> = ({ year, onChange, isLeftOpen, isR
       <button
         onClick={togglePlay}
         disabled={disabled || isMaintenanceDisabled}
+        aria-label={isPlaying ? 'Duraklat' : 'Oynat'}
         style={{
           position: 'absolute',
           left: '10px',
@@ -177,6 +190,7 @@ const TimeSlider: React.FC<TimeSliderProps> = ({ year, onChange, isLeftOpen, isR
         min={minYear}
         max={maxYear}
         value={year}
+        aria-label="Yıl seçici"
         onChange={(e) => onChange(parseInt(e.target.value))}
         className="chronas-slider"
         style={{ ...inputStyle, pointerEvents: isMaintenanceDisabled || disabled ? 'none' : 'auto' }}

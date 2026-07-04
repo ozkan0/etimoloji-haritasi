@@ -27,6 +27,13 @@ const ApiKeyModal: React.FC<ApiKeyModalProps> = ({ isOpen, onClose }) => {
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !mounted) return null;
 
   const themeColor = '#2f86a8';
@@ -121,7 +128,7 @@ const ApiKeyModal: React.FC<ApiKeyModalProps> = ({ isOpen, onClose }) => {
               type={showKey ? 'text' : 'password'}
               value={keyValue}
               onChange={(e) => setKeyValue(e.target.value)}
-              placeholder="AIza..."
+              placeholder="AIza... / AQ..."
               autoComplete="off"
               spellCheck={false}
             />

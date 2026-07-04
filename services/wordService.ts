@@ -6,7 +6,6 @@ import { shuffleInPlace } from '../utils/shuffle';
 
 interface WordsDbRow {
     id: number;
-    _id?: string;
     word: string;
     originLanguage: string;
     ultimateOriginLanguage?: string | null;
@@ -111,7 +110,7 @@ function processWordRecord(w: WordsDbRow): Word {
     }
 
     return {
-        id: w.id || w._id || 0,
+        id: w.id,
         word: w.word,
         originLanguage: w.originLanguage || w.ultimateOriginLanguage || 'Bilinmiyor',
         immediateSourceLanguage: w.immediateLanguage || w.immediateSourceLanguage || undefined,
@@ -127,6 +126,8 @@ function processWordRecord(w: WordsDbRow): Word {
         extraInfo: w.extraInfo || undefined
     };
 }
+
+const LIST_COLUMNS = 'id, word, originLanguage, immediateLanguage, oldestDate, oldestSource';
 
 export const wordService = {
     getWordCount: async (): Promise<number> => {
@@ -157,7 +158,7 @@ export const wordService = {
                     console.error(`Supabase error in fetchAllWordIds: ${error.message}`);
                     return [] as number[];
                 }
-                return (data || []).map((r: any) => r.id as number);
+                return (data || []).map((r) => r.id as number);
             })
         );
         return pages.flat();
@@ -176,7 +177,7 @@ export const wordService = {
             batches.map(async (batch) => {
                 const { data, error } = await supabase
                     .from('words_db')
-                    .select('*')
+                    .select(LIST_COLUMNS)
                     .in('id', batch);
 
                 if (error) {
@@ -188,7 +189,7 @@ export const wordService = {
         );
 
         const flat = shuffleInPlace(results.flat());
-        return flat.map((w: any) => processWordRecord(w as WordsDbRow));
+        return flat.map((w) => processWordRecord(w as WordsDbRow));
     },
 
     searchWords: async (query: string): Promise<Word[]> => {
@@ -211,9 +212,24 @@ export const wordService = {
         }
 
         if (rawData) {
-            return rawData.map((w: any) => processWordRecord(w as WordsDbRow));
+            return rawData.map((w: WordsDbRow) => processWordRecord(w));
         }
         return [];
+    },
+
+    fetchWordById: async (id: number | string): Promise<Word | null> => {
+        const { data: rawData, error } = await supabase
+            .from('words_db')
+            .select('*')
+            .eq('id', id)
+            .maybeSingle();
+
+        if (error) {
+            console.error(`Supabase error in fetchWordById: ${error.message}`);
+            return null;
+        }
+
+        return rawData ? processWordRecord(rawData as WordsDbRow) : null;
     },
 
     fetchWordByExact: async (word: string): Promise<Word | null> => {
@@ -235,8 +251,8 @@ export const wordService = {
         return rawData ? processWordRecord(rawData as WordsDbRow) : null;
     },
 
-    fetchFilteredWords: async (language: string, period: string, languageMode: 'origin' | 'immediate', limit: number = 300): Promise<Word[]> => {
-        let query = supabase.from('words_db').select('*');
+    fetchFilteredWords: async (language: string, period: string, languageMode: 'origin' | 'immediate', limit: number = 1000): Promise<Word[]> => {
+        let query = supabase.from('words_db').select(LIST_COLUMNS);
 
         if (language !== 'Tüm Diller') {
             query = query.eq(languageMode === 'immediate' ? 'immediateLanguage' : 'originLanguage', language);
@@ -250,7 +266,7 @@ export const wordService = {
         }
 
         if (rawData) {
-            let processed = rawData.map((w: any) => processWordRecord(w as WordsDbRow));
+            let processed = rawData.map((w) => processWordRecord(w as WordsDbRow));
             if (period !== 'Tüm Dönemler') {
                 const normalizedPeriod = normalizePeriodLabel(period);
                 processed = processed.filter(w => normalizePeriodLabel(w.period) === normalizedPeriod);
@@ -260,19 +276,23 @@ export const wordService = {
         return [];
     },
 
-    fetchDailyWord: async (): Promise<Word | null> => {
+    fetchDailyWord: async (knownCount?: number): Promise<Word | null> => {
         const today = new Date();
-        const seed = today.getDate() + (today.getMonth() + 1) * 100 + today.getFullYear() * 10000;
+        const seed = today.getUTCDate() + (today.getUTCMonth() + 1) * 100 + today.getUTCFullYear() * 10000;
 
         const pseudoRandom = Math.abs(Math.sin(seed));
 
-        const { count, error: countError } = await supabase
-            .from('words_db')
-            .select('*', { count: 'exact', head: true });
+        let count = knownCount ?? 0;
+        if (count <= 0) {
+            const { count: dbCount, error: countError } = await supabase
+                .from('words_db')
+                .select('*', { count: 'exact', head: true });
 
-        if (countError || !count) {
-            console.error(`Supabase error in fetchDailyWord (count): ${countError?.message}`);
-            return null;
+            if (countError || !dbCount) {
+                console.error(`Supabase error in fetchDailyWord (count): ${countError?.message}`);
+                return null;
+            }
+            count = dbCount;
         }
 
         const offset = Math.floor(pseudoRandom * count);

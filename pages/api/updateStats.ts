@@ -1,16 +1,23 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { supabase } from '../../lib/supabaseClient';
+import { supabaseAdmin as supabase } from '../../lib/supabaseAdmin';
 
 interface WordStatRow {
     id: number;
     originLanguage: string;
-    ultimateOriginLanguage?: string;
     immediateLanguage?: string;
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
     if (req.method !== 'POST') {
         return res.status(405).json({ message: 'Method Not Allowed' });
+    }
+
+    if (!process.env.CRON_SECRET) {
+        return res.status(503).json({ message: 'CRON_SECRET is not configured.' });
+    }
+
+    if (req.headers['x-cron-secret'] !== process.env.CRON_SECRET) {
+        return res.status(401).json({ message: 'Unauthorized' });
     }
 
     try {
@@ -21,7 +28,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         while (hasMore) {
             const { data, error } = await supabase
                 .from('words_db')
-                .select('id, originLanguage, ultimateOriginLanguage, immediateLanguage')
+                .select('id, originLanguage, immediateLanguage')
                 .order('id', { ascending: true })
                 .gt('id', lastId)
                 .limit(1000);
@@ -42,7 +49,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         const iCounts: Record<string, number> = {};
 
         allData.forEach((row) => {
-            const lang = row.ultimateOriginLanguage || row.originLanguage || 'Bilinmiyor';
+            const lang = row.originLanguage || 'Bilinmiyor';
             lCounts[lang] = (lCounts[lang] || 0) + 1;
 
             const immLang = row.immediateLanguage || 'Bilinmiyor';
@@ -50,7 +57,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         });
 
         const processStats = (countsMap: Record<string, number>) => {
-            let processed: Record<string, number> = { 'Diğer': 0 };
+            const processed: Record<string, number> = { 'Diğer': 0 };
             for (const [lang, count] of Object.entries(countsMap)) {
                 if (count < 5 && lang !== 'Bilinmiyor') {
                     processed['Diğer'] += count;

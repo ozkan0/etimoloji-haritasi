@@ -1,14 +1,9 @@
 import React, { useEffect, useMemo } from 'react';
-import { MapContainer, TileLayer, Marker, useMap, useMapEvents, ZoomControl } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, useMap, ZoomControl } from 'react-leaflet';
 import L, { LatLngBoundsExpression } from 'leaflet';
 import { WordOnMap } from '../../types/types';
 import { useTheme } from '../../context/ThemeContext';
 import { MAP_CONFIG } from '../../lib/constants';
-
-const MapClickHandler = ({ onClick }: { onClick: () => void }) => {
-  useMapEvents({ click: () => onClick() });
-  return null;
-};
 
 const MapZoomHandler = () => {
   const map = useMap();
@@ -39,12 +34,15 @@ const FlyToMarker = ({ target }: { target: [number, number] | null }) => {
   return null;
 };
 
+const escapeHtml = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
 const createWordIcon = (wordText: string, isSelected: boolean) => {
   const activeClass = isSelected ? 'active' : '';
 
   return L.divIcon({
     className: 'word-marker-container',
-    html: `<div class="modern-marker ${activeClass}">${wordText}</div>`,
+    html: `<div class="modern-marker ${activeClass}">${escapeHtml(wordText)}</div>`,
     iconAnchor: [0, 0],
   });
 };
@@ -68,12 +66,12 @@ const WordMarker = React.memo(({ word, isSelected, onClick }: { word: WordOnMap,
     prevProps.word.coordinates[1] === nextProps.word.coordinates[1] &&
     prevProps.isSelected === nextProps.isSelected;
 });
+WordMarker.displayName = 'WordMarker';
 
 interface MapProps {
   wordsOnMap: WordOnMap[];
   mapFlyToTarget: [number, number] | null;
   onMarkerClick: (word: WordOnMap) => void;
-  onMapClick: () => void;
   selectedWordKey: string | null;
 }
 
@@ -81,13 +79,17 @@ const Map: React.FC<MapProps> = ({
   wordsOnMap,
   mapFlyToTarget,
   onMarkerClick,
-  onMapClick,
   selectedWordKey
 }) => {
   const { theme } = useTheme();
   const mapBounds: LatLngBoundsExpression = MAP_CONFIG.BOUNDS;
+  const jawgToken = process.env.NEXT_PUBLIC_JAWG_TOKEN || '';
   const lightMapUrl = MAP_CONFIG.TILES.LIGHT;
-  const darkMapUrl = MAP_CONFIG.TILES.DARK(process.env.NEXT_PUBLIC_JAWG_TOKEN || '');
+  const darkMapUrl = jawgToken ? MAP_CONFIG.TILES.DARK(jawgToken) : MAP_CONFIG.TILES.DARK_FALLBACK;
+  const usingJawg = theme !== 'light' && Boolean(jawgToken);
+  const tileAttribution = usingJawg
+    ? '&copy; <a href="https://www.jawg.io">Jawg</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    : '&copy; <a href="https://carto.com/attributions">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
   return (
     <MapContainer
@@ -104,11 +106,10 @@ const Map: React.FC<MapProps> = ({
 
       <TileLayer
         key={theme}
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        attribution={tileAttribution}
         url={theme === 'light' ? lightMapUrl : darkMapUrl}
       />
 
-      <MapClickHandler onClick={onMapClick} />
       <FlyToMarker target={mapFlyToTarget} />
 
       {wordsOnMap.map((word) => {

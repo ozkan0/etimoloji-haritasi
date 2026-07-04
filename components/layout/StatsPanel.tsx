@@ -14,12 +14,6 @@ const StatsPanel: React.FC<StatsPanelProps> = ({ isOpen, onClose }) => {
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [displayMode, setDisplayMode] = useState<'origin' | 'immediate'>('origin');
 
-  useEffect(() => {
-    if (isOpen && langStats.length === 0) {
-      fetchStats();
-    }
-  }, [isOpen]);
-
   const fetchStats = async () => {
     setLoading(true);
     const { data, error } = await supabase
@@ -51,6 +45,12 @@ const StatsPanel: React.FC<StatsPanelProps> = ({ isOpen, onClose }) => {
     }
     setLoading(false);
   };
+
+  useEffect(() => {
+    if (isOpen && langStats.length === 0) {
+      fetchStats();
+    }
+  }, [isOpen]);
 
   // --- STYLES ---
 

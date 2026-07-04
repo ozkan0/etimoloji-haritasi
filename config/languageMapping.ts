@@ -20,6 +20,7 @@ export const mapOriginLanguageToTurkish = (lang: string): string => {
     'Türkiye Türkçesi': 'Türkçe',
     'Yeni Türkçe': 'Türkçe',
     'Azerice': 'Türkçe',
+    'Azerbaycan Türkçesi': 'Türkçe',
     'Gagauzca': 'Türkçe',
 
     // Meso & Levant

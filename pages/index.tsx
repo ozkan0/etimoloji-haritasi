@@ -74,12 +74,23 @@ const Home: NextPage<HomeProps> = ({ allLanguages = [] }) => {
   }, []);
 
   const [selectedYear, setSelectedYear] = useState(APP_CONFIG.MAX_YEAR);
-  const [currentSearchTerm, setCurrentSearchTerm] = useState('');
 
   const [currentActiveLang, setCurrentActiveLang] = useState('Tüm Diller');
   const [currentActivePeriod, setCurrentActivePeriod] = useState('Tüm Dönemler');
   const [currentLanguageMode, setCurrentLanguageMode] = useState<'origin' | 'immediate'>('origin');
   const [limitPerLang, setLimitPerLang] = useState(APP_CONFIG.DEFAULT_LIMIT_PER_LANG);
+
+  useEffect(() => {
+    const stored = parseInt(localStorage.getItem('limitPerLang') || '', 10);
+    if (Number.isFinite(stored)) {
+      setLimitPerLang(Math.min(25, Math.max(5, stored)));
+    }
+  }, []);
+
+  const handleLimitChange = useCallback((value: number) => {
+    setLimitPerLang(value);
+    try { localStorage.setItem('limitPerLang', String(value)); } catch {}
+  }, []);
 
   // --- MAP GENERATION LOGIC ---
   const getPersistentCoordinates = useCallback((wordKey: string, languageData: Language): [number, number] => {
@@ -205,10 +216,17 @@ const Home: NextPage<HomeProps> = ({ allLanguages = [] }) => {
   // --- HANDLERS ---
 
   const handleFilterChange = useCallback((searchTerm: string, applyToMap: boolean, activeLang: string, activePeriod: string, languageMode: 'origin' | 'immediate') => {
-    setCurrentSearchTerm(searchTerm);
     setCurrentActiveLang(activeLang);
     setCurrentActivePeriod(activePeriod);
     setCurrentLanguageMode(languageMode);
+  }, []);
+
+  const hydrateDetailWord = useCallback((selectedWord: Word) => {
+    if (selectedWord.etymology_text !== undefined) return;
+    wordService.fetchWordById(selectedWord.id).then(full => {
+      if (!full) return;
+      setDetailPanelWord(cur => (cur && cur.id === full.id ? { ...cur, ...full } : cur));
+    });
   }, []);
 
   const handleWordSelect = useCallback((selectedWord: Word) => {
@@ -221,6 +239,7 @@ const Home: NextPage<HomeProps> = ({ allLanguages = [] }) => {
     setDetailPanelWord(selectedWord);
     setIsRightSidebarVisible(true);
     setLastOpenedPanel('right');
+    hydrateDetailWord(selectedWord);
 
     const existingWord = wordsOnMap.find(w => w.id === selectedWord.id);
     if (existingWord) {
@@ -233,13 +252,14 @@ const Home: NextPage<HomeProps> = ({ allLanguages = [] }) => {
         setMapFlyToTarget(newCoordinates);
       }
     }
-  }, [allLanguages, wordsOnMap, getPersistentCoordinates]);
+  }, [allLanguages, wordsOnMap, getPersistentCoordinates, hydrateDetailWord]);
 
   const handleMarkerClick = useCallback((word: WordOnMap) => {
     setDetailPanelWord(word);
     setIsRightSidebarVisible(true);
     setLastOpenedPanel('right');
-  }, []);
+    hydrateDetailWord(word);
+  }, [hydrateDetailWord]);
 
   const handleQuickFilter = useCallback((type: 'language' | 'period', value: string) => {
     setFilterTrigger({ type, value, timestamp: Date.now() });
@@ -358,7 +378,7 @@ const Home: NextPage<HomeProps> = ({ allLanguages = [] }) => {
         onAboutClick={toggleAboutPanel} 
         onStatsClick={() => setIsStatsPanelOpen(true)} 
         limitPerLang={limitPerLang}
-        onLimitChange={setLimitPerLang}
+        onLimitChange={handleLimitChange}
       />
       <RefreshMarkersButton onClick={refreshMapWords} isRefreshing={isRefreshing} armed={hasViewedWord} panelOpen={(detailPanelWord !== null && isRightSidebarVisible) || (isMobile && isSidebarVisible)} isMobile={isMobile} />
 
@@ -389,7 +409,6 @@ const Home: NextPage<HomeProps> = ({ allLanguages = [] }) => {
           wordsOnMap={wordsOnMap}
           mapFlyToTarget={mapFlyToTarget}
           onMarkerClick={handleMarkerClick}
-          onMapClick={() => { }}
           selectedWordKey={detailPanelWord ? `${detailPanelWord.id}-${detailPanelWord.word}` : null}
         />
       </main>
