@@ -7,41 +7,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    interface LanguageRow {
-      originLanguage: string | null;
-      immediateLanguage: string | null;
-    }
-    let allData: LanguageRow[] = [];
-    let hasMore = true;
-    let from = 0;
-    
-    while (hasMore) {
-      const { data, error } = await supabase
-        .from('words_db')
-        .select('originLanguage, immediateLanguage')
-        .range(from, from + 999);
+    const { data, error } = await supabase.rpc('get_distinct_languages');
+    if (error) throw error;
 
-      if (error) throw error;
-      
-      if (data && data.length > 0) {
-        allData = allData.concat(data as LanguageRow[]);
-        from += 1000;
-        if (data.length < 1000) hasMore = false;
-      } else {
-        hasMore = false;
-      }
-    }
-
-    const originSet = new Set<string>();
-    const immediateSet = new Set<string>();
-
-    allData.forEach((row) => {
-      const origin = row.originLanguage;
-      const immediate = row.immediateLanguage;
-
-      if (origin && origin !== 'Bilinmiyor') originSet.add(origin.trim());
-      if (immediate && immediate !== 'Bilinmiyor') immediateSet.add(immediate.trim());
-    });
+    const originSet = new Set<string>((data?.origins ?? []).map((l: string) => l.trim()));
+    const immediateSet = new Set<string>((data?.immediates ?? []).map((l: string) => l.trim()));
 
     res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
 

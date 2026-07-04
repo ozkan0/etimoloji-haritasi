@@ -2,7 +2,6 @@ import { supabase } from '../lib/supabaseClient';
 import { normalizePeriodLabel } from '../lib/constants';
 import { Word } from '../types/types';
 import { normalizeTurkish } from '../utils/normalizeTurkish';
-import { shuffleInPlace } from '../utils/shuffle';
 
 interface WordsDbRow {
     id: number;
@@ -142,54 +141,31 @@ export const wordService = {
         return count;
     },
 
-    fetchAllWordIds: async (count: number): Promise<number[]> => {
-        const PAGE = 1000;
-        const numPages = Math.ceil(count / PAGE);
-
-        const pages = await Promise.all(
-            [...Array(numPages).keys()].map(async (p) => {
-                const { data, error } = await supabase
-                    .from('words_db')
-                    .select('id')
-                    .order('id', { ascending: true })
-                    .range(p * PAGE, p * PAGE + PAGE - 1);
-
-                if (error) {
-                    console.error(`Supabase error in fetchAllWordIds: ${error.message}`);
-                    return [] as number[];
-                }
-                return (data || []).map((r) => r.id as number);
-            })
-        );
-        return pages.flat();
-    },
-
-    fetchWordsByIds: async (ids: number[]): Promise<Word[]> => {
-        if (ids.length === 0) return [];
-
-        const BATCH = 500;
-        const batches: number[][] = [];
-        for (let i = 0; i < ids.length; i += BATCH) {
-            batches.push(ids.slice(i, i + BATCH));
+    fetchShuffledWords: async (seed: string, offset: number, n: number): Promise<Word[]> => {
+        // postgrest caps responses at 1000 rows, so bigger pages go out as parallel sub-pages
+        const CHUNK = 1000;
+        const chunks: { off: number; size: number }[] = [];
+        for (let i = 0; i < n; i += CHUNK) {
+            chunks.push({ off: offset + i, size: Math.min(CHUNK, n - i) });
         }
 
         const results = await Promise.all(
-            batches.map(async (batch) => {
-                const { data, error } = await supabase
-                    .from('words_db')
+            chunks.map((c) =>
+                supabase
+                    .rpc('get_shuffled_words', { seed, page_offset: c.off, n: c.size })
                     .select(LIST_COLUMNS)
-                    .in('id', batch);
-
-                if (error) {
-                    console.error(`Supabase error in fetchWordsByIds: ${error.message}`);
-                    return [];
-                }
-                return data || [];
-            })
+            )
         );
 
-        const flat = shuffleInPlace(results.flat());
-        return flat.map((w) => processWordRecord(w as WordsDbRow));
+        const rows: WordsDbRow[] = [];
+        for (const r of results) {
+            if (r.error) {
+                console.error(`Supabase error in fetchShuffledWords: ${r.error.message}`);
+                return [];
+            }
+            rows.push(...((r.data || []) as WordsDbRow[]));
+        }
+        return rows.map((w) => processWordRecord(w));
     },
 
     searchWords: async (query: string): Promise<Word[]> => {
@@ -276,32 +252,9 @@ export const wordService = {
         return [];
     },
 
-    fetchDailyWord: async (knownCount?: number): Promise<Word | null> => {
-        const today = new Date();
-        const seed = today.getUTCDate() + (today.getUTCMonth() + 1) * 100 + today.getUTCFullYear() * 10000;
-
-        const pseudoRandom = Math.abs(Math.sin(seed));
-
-        let count = knownCount ?? 0;
-        if (count <= 0) {
-            const { count: dbCount, error: countError } = await supabase
-                .from('words_db')
-                .select('*', { count: 'exact', head: true });
-
-            if (countError || !dbCount) {
-                console.error(`Supabase error in fetchDailyWord (count): ${countError?.message}`);
-                return null;
-            }
-            count = dbCount;
-        }
-
-        const offset = Math.floor(pseudoRandom * count);
-
+    fetchDailyWord: async (): Promise<Word | null> => {
         const { data: rawData, error } = await supabase
-            .from('words_db')
-            .select('*')
-            .range(offset, offset)
-            .limit(1)
+            .rpc('get_daily_word')
             .maybeSingle();
 
         if (error) {

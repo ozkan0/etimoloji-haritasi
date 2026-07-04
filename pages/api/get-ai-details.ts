@@ -36,7 +36,7 @@ export default async function handler(
 
     if (!usingUserKey) {
       const ip = clientIpFrom(req.headers['x-forwarded-for'], req.socket.remoteAddress);
-      if (isRateLimited(`ai:${ip}`, 5, 60_000)) {
+      if (await isRateLimited(`ai:${ip}`, 5, 60_000)) {
         return res.status(429).json({
           error: 'Çok fazla istek gönderdiniz. Lütfen bir dakika sonra tekrar deneyin.',
           code: 'RATE_LIMIT',

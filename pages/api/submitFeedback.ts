@@ -34,7 +34,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const secureSalt = process.env.NEXT_PUBLIC_SUPABASE_URL || 'salt';
   const sessionId = crypto.createHash('sha256').update(`${ip}-${safeUserAgent}-${today}-${secureSalt}`).digest('hex').substring(0, 16);
 
-  if (isRateLimited(`feedback:${sessionId}`, 5, 60_000)) {
+  if (await isRateLimited(`feedback:${sessionId}`, 5, 60_000)) {
     return res.status(429).json({ error: 'Çok fazla bildirim gönderdiniz. Lütfen biraz sonra tekrar deneyin.' });
   }
 
@@ -48,7 +48,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           description: safeDescription,
           word_id: wordId,
           word_name: safeWordName,
-          user_ip: sessionId,
+          session_id: sessionId,
           user_agent: safeUserAgent,
         },
       ]);
