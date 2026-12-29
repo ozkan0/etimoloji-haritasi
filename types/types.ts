@@ -33,13 +33,34 @@ export interface Word {
   extraInfo?: string;
 }
 
+export type LanguageMode = 'origin' | 'immediate';
+
+export interface WordFilters {
+  language: string;
+  period: string;
+  mode: LanguageMode;
+}
+
 export interface Language {
   language: string;
   representativeCountry: string;
+  center?: [number, number];
   boundingBox: [number, number, number, number];
   polygon?: [number, number][][];
 }
 
 export interface WordOnMap extends Word {
   coordinates: [number, number];
+}
+
+export interface WordList {
+  words: Word[];
+  // counts every match, also those that are not loaded
+  total: number;
+}
+
+export interface MapTarget {
+  points: [number, number][];
+  // room to keep free around the points, in pixels
+  padding: { top: number; right: number; bottom: number; left: number };
 }

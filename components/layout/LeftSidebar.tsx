@@ -1,8 +1,9 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Word } from '../../types/types';
+import { LanguageMode, Word, WordFilters, WordList } from '../../types/types';
 import { trackEvent } from '../../lib/analytics';
-import { PERIOD_COLORS, PERIOD_NAMES, normalizePeriodLabel } from '../../lib/constants';
+import { ALL_LANGUAGES, ALL_PERIODS, PERIOD_COLORS, PERIOD_NAMES } from '../../lib/constants';
 import { wordService } from '../../services/wordService';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 
 interface LeftSidebarProps {
   allWords: Word[];
@@ -10,9 +11,19 @@ interface LeftSidebarProps {
   onWordSelect: (word: Word) => void;
   onHomeClick: () => void;
   isVisible: boolean;
-  onFilterChange: (searchTerm: string, applyToMap: boolean, activeLang: string, activePeriod: string, languageMode: 'origin' | 'immediate') => void;
-  externalFilterTrigger?: { type: 'language' | 'period', value: string, timestamp: number } | null;
+  filters: WordFilters;
+  onFiltersChange: (filters: WordFilters) => void;
   zIndex?: number;
+}
+
+const RESULTS_PER_PAGE = 20;
+
+type ListKind = 'search' | 'filter';
+
+interface FetchedList extends WordList {
+  kind: ListKind;
+  // long lists arrive in parts
+  loadMore?: (offset: number) => Promise<WordList>;
 }
 
 const onKeyActivate = (handler: () => void) => (e: React.KeyboardEvent) => {
@@ -43,6 +54,8 @@ const CustomDropdown: React.FC<DropdownProps> = ({ options, value, onChange }) =
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  useEscapeKey(isOpen, () => setIsOpen(false));
+
   return (
     <div ref={containerRef} style={{ position: 'relative', width: '100%' }}>
       <div
@@ -53,7 +66,6 @@ const CustomDropdown: React.FC<DropdownProps> = ({ options, value, onChange }) =
         aria-expanded={isOpen}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setIsOpen(!isOpen); }
-          if (e.key === 'Escape') setIsOpen(false);
         }}
         style={{
           width: '100%', padding: '12px 16px', borderRadius: '10px',
@@ -104,94 +116,79 @@ const CustomDropdown: React.FC<DropdownProps> = ({ options, value, onChange }) =
   );
 };
 
-const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSelect, onHomeClick, isVisible, onFilterChange, externalFilterTrigger, zIndex = 1002 }) => {
+const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSelect, onHomeClick, isVisible, filters, onFiltersChange, zIndex = 1002 }) => {
 
   // --- STATE ---
-  const [activeSearchTerm, setActiveSearchTerm] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<Word[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
 
-  const [activeLanguageFilter, setActiveLanguageFilter] = useState('Tüm Diller');
-  const [activePeriodFilter, setActivePeriodFilter] = useState<'Tüm Dönemler' | 'O. Öncesi' | 'Osmanlı' | 'Cumhuriyet'>('Tüm Dönemler');
-  const [languageMode, setLanguageMode] = useState<'origin' | 'immediate'>('origin');
-
-  const [isFilteredListActive, setIsFilteredListActive] = useState(false);
-
+  // null while the list shows allWords, the short sample that comes with the map
+  const [fetchedList, setFetchedList] = useState<FetchedList | null>(null);
+  const [loadingKind, setLoadingKind] = useState<ListKind | null>(null);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [hasListError, setHasListError] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const RESULTS_PER_PAGE = 20;
+  const lastRequestRef = useRef(0);
 
-  useEffect(() => {
+  const isSearching = loadingKind === 'search';
+  const isFetchingList = loadingKind === 'filter';
+
+  // --- LIST LOADING ---
+  const loadList = async (kind: ListKind, request: Promise<WordList>, loadMore?: FetchedList['loadMore']) => {
+    const requestId = ++lastRequestRef.current;
+    const isLatest = () => requestId === lastRequestRef.current;
+
+    setLoadingKind(kind);
+    setIsLoadingMore(false);
+    setHasListError(false);
+    try {
+      const list = await request;
+      if (!isLatest()) return;
+      setFetchedList({ kind, loadMore, ...list });
+      setCurrentPage(1);
+    } catch (err) {
+      console.error('Word list error:', err);
+      if (isLatest()) setHasListError(true);
+    } finally {
+      if (isLatest()) setLoadingKind(null);
+    }
+  };
+
+  const showDefaultList = () => {
+    lastRequestRef.current++;
+    setFetchedList(null);
+    setLoadingKind(null);
+    setIsLoadingMore(false);
+    setHasListError(false);
     setCurrentPage(1);
-  }, [searchQuery, activeLanguageFilter, activePeriodFilter, languageMode]);
-
-  // --- EXTERNAL TRIGGER ---
-  useEffect(() => {
-    if (externalFilterTrigger) {
-      if (externalFilterTrigger.type === 'language') {
-        setActiveLanguageFilter(prev => prev === externalFilterTrigger.value ? 'Tüm Diller' : externalFilterTrigger.value);
-      } else if (externalFilterTrigger.type === 'period') {
-        const normalizedPeriod = normalizePeriodLabel(externalFilterTrigger.value);
-        if (normalizedPeriod === 'O. Öncesi' || normalizedPeriod === 'Osmanlı' || normalizedPeriod === 'Cumhuriyet') {
-          setActivePeriodFilter(prev => prev === normalizedPeriod ? 'Tüm Dönemler' : normalizedPeriod);
-        }
-      }
-    }
-  }, [externalFilterTrigger]);
-
-  // --- MANUAL DB SEARCH ---
-  useEffect(() => {
-    if (!searchQuery.trim()) {
-      setSearchResults([]);
-      return;
-    }
-
-    let isMounted = true;
-    const executeSearch = async () => {
-      setIsSearching(true);
-      try {
-        const results = await wordService.searchWords(searchQuery);
-        if (isMounted) {
-          setSearchResults(results);
-          setIsFilteredListActive(false);
-        }
-      } catch (err) {
-        console.error("Search error:", err);
-      } finally {
-        if (isMounted) setIsSearching(false);
-      }
-    };
-
-    executeSearch();
-
-    return () => { isMounted = false; };
-  }, [searchQuery]);
-
-  // --- FILTER LOGIC (LIST) ---
-  const filteredWordsForList = useMemo(() => {
-    const dataSource = (searchQuery.trim() || isFilteredListActive) ? searchResults : allWords;
-    return [...dataSource];
-  }, [allWords, searchResults, searchQuery, isFilteredListActive]);
+  };
 
   // --- PAGINATION LOGIC ---
-  const totalPages = Math.ceil(filteredWordsForList.length / RESULTS_PER_PAGE) || 1;
-  const paginatedWords = useMemo(() => {
-    const startIndex = (currentPage - 1) * RESULTS_PER_PAGE;
-    return filteredWordsForList.slice(startIndex, startIndex + RESULTS_PER_PAGE);
-  }, [filteredWordsForList, currentPage]);
+  const listedWords = fetchedList ? fetchedList.words : allWords;
+  const reachableCount = fetchedList?.loadMore ? fetchedList.total : listedWords.length;
+  const totalPages = Math.ceil(reachableCount / RESULTS_PER_PAGE) || 1;
+  const paginatedWords = listedWords.slice((currentPage - 1) * RESULTS_PER_PAGE, currentPage * RESULTS_PER_PAGE);
 
+  const goToNextPage = async () => {
+    const nextPage = Math.min(totalPages, currentPage + 1);
+    const loadedCount = listedWords.length;
 
-  // --- UPDATE PARENT ---
-  useEffect(() => {
-    onFilterChange(activeSearchTerm, true, activeLanguageFilter, normalizePeriodLabel(activePeriodFilter), languageMode);
-  }, [activeSearchTerm, activeLanguageFilter, activePeriodFilter, languageMode]);
-
-  // --- ANALYTICS TRACKING ---
-  useEffect(() => {
-    if (searchQuery.trim().length > 0) {
-      trackEvent('search', { query: searchQuery });
+    if (fetchedList?.loadMore && loadedCount < Math.min(nextPage * RESULTS_PER_PAGE, fetchedList.total)) {
+      const requestId = lastRequestRef.current;
+      setIsLoadingMore(true);
+      try {
+        const { words } = await fetchedList.loadMore(loadedCount);
+        if (requestId !== lastRequestRef.current) return;
+        setFetchedList({ ...fetchedList, words: [...fetchedList.words, ...words] });
+      } catch (err) {
+        console.error('Word list error:', err);
+        if (requestId === lastRequestRef.current) setHasListError(true);
+        return;
+      } finally {
+        if (requestId === lastRequestRef.current) setIsLoadingMore(false);
+      }
     }
-  }, [searchQuery]);
+    setCurrentPage(nextPage);
+  };
 
   // --- LANGUAGES ---
   const [completeLangs, setCompleteLangs] = useState<{ origins: string[], immediates: string[] } | null>(null);
@@ -213,7 +210,7 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSe
 
   const availableLanguages = useMemo(() => {
     if (completeLangs) {
-       return ['Tüm Diller', ...(languageMode === 'immediate' ? completeLangs.immediates : completeLangs.origins)];
+       return [ALL_LANGUAGES, ...(filters.mode === 'immediate' ? completeLangs.immediates : completeLangs.origins)];
     }
 
     const coreLanguages = [
@@ -222,7 +219,7 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSe
     ];
     let dynamicLangs: string[];
     
-    if (languageMode === 'immediate') {
+    if (filters.mode === 'immediate') {
       dynamicLangs = allWords
         .map(w => w.immediateSourceLanguage || 'Bilinmiyor')
         .filter(lang => lang && lang !== 'Bilinmiyor') as string[];
@@ -232,51 +229,51 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSe
     
     const uniqueLangs = [...new Set([...coreLanguages, ...dynamicLangs])];
     uniqueLangs.sort((a, b) => a.localeCompare(b, 'tr'));
-    return ['Tüm Diller', ...uniqueLangs];
-  }, [allWords, languageMode, completeLangs]);
+    return [ALL_LANGUAGES, ...uniqueLangs];
+  }, [allWords, filters.mode, completeLangs]);
 
   // --- HANDLERS ---
-  const handleSearchChange = (val: string) => { setActiveSearchTerm(val); };
-  const handleExecuteSearch = () => { setSearchQuery(activeSearchTerm); };
+  const leaveSearch = () => {
+    if (isSearching || fetchedList?.kind === 'search') showDefaultList();
+  };
+
+  const handleExecuteSearch = () => {
+    if (!searchTerm.trim()) {
+      leaveSearch();
+      return;
+    }
+    trackEvent('search', { query: searchTerm });
+    loadList('search', wordService.searchWords(searchTerm));
+  };
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') handleExecuteSearch();
   };
   const handleClearSearch = () => {
-    setActiveSearchTerm('');
-    setSearchQuery('');
+    setSearchTerm('');
+    leaveSearch();
   };
 
   const handleResetFilters = () => {
-    setActiveSearchTerm('');
-    setSearchQuery('');
-    setActiveLanguageFilter('Tüm Diller');
-    setActivePeriodFilter('Tüm Dönemler');
-    setIsFilteredListActive(false);
+    setSearchTerm('');
+    onFiltersChange({ ...filters, language: ALL_LANGUAGES, period: ALL_PERIODS });
+    showDefaultList();
   };
 
-  const [isFetchingList, setIsFetchingList] = useState(false);
-  const handleFetchList = async () => {
-    if (activeSearchTerm.trim()) {
-      setSearchQuery(activeSearchTerm);
+  const handleFetchList = () => {
+    if (searchTerm.trim()) {
+      handleExecuteSearch();
       return;
     }
-
-    setIsFetchingList(true);
-    setSearchQuery('');
-
-    try {
-      const results = await wordService.fetchFilteredWords(activeLanguageFilter, normalizePeriodLabel(activePeriodFilter), languageMode, 1000);
-      setSearchResults(results);
-      setIsFilteredListActive(true);
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setIsFetchingList(false);
-    }
+    const { language, period, mode } = filters;
+    const loadPage = (offset: number) => wordService.fetchFilteredWords(language, period, mode, offset);
+    loadList('filter', loadPage(0), loadPage);
   };
 
+  const handleModeChange = (mode: LanguageMode) => onFiltersChange({ ...filters, mode, language: ALL_LANGUAGES });
+  const handlePeriodToggle = (period: string) => onFiltersChange({ ...filters, period: filters.period === period ? ALL_PERIODS : period });
+
   // --- STYLES ---
-  const dynamicSidebarStyle: React.CSSProperties = { position: 'absolute', height: '100vh', zIndex: zIndex, transition: 'transform 0.3s ease-in-out', boxShadow: '8px 0 28px rgba(0, 0, 0, 0.28)', width: 'var(--left-sidebar-w)', backgroundColor: 'var(--sidebar-main-bg)', border: '1px solid var(--sidebar-border-color)', color: 'var(--sidebar-text-primary)', display: 'flex', flexDirection: 'column', fontFamily: 'var(--font-lora), serif', borderRadius: '0 22px 22px 0', overflow: 'hidden', transform: isVisible ? 'translateX(0)' : 'translateX(-100%)', };
+  const dynamicSidebarStyle: React.CSSProperties = { position: 'absolute', height: '100vh', zIndex: zIndex, transition: 'transform 0.3s ease-in-out', boxShadow: '8px 0 28px rgba(0, 0, 0, 0.28)', width: 'var(--left-sidebar-w)', backgroundColor: 'var(--sidebar-main-bg)', border: '1px solid var(--sidebar-border-color)', color: 'var(--sidebar-text-primary)', display: 'flex', flexDirection: 'column', fontFamily: 'inherit', borderRadius: '0 22px 22px 0', overflow: 'hidden', transform: isVisible ? 'translateX(0)' : 'translateX(-100%)', };
   const headerStyle: React.CSSProperties = { padding: '20px 20px 15px 20px', backgroundColor: 'var(--sidebar-header-bg)', color: 'white' };
 
   const searchContainerStyle: React.CSSProperties = { position: 'relative', display: 'flex', alignItems: 'center', width: '100%', marginBottom: '15px', marginTop: '14px', backgroundColor: 'rgba(0,0,0,0.3)', borderRadius: '8px', border: '1px solid rgba(255, 243, 224, 0.1)', padding: '4px 10px' };
@@ -363,12 +360,12 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSe
             className="modern-input"
             type="text"
             placeholder="Kelime Ara..."
-            value={activeSearchTerm}
-            onChange={(e) => handleSearchChange(e.target.value)}
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
             onKeyDown={handleKeyDown}
             style={searchInputStyle}
           />
-          {activeSearchTerm && <button onClick={handleClearSearch} style={clearButtonStyle}>×</button>}
+          {searchTerm && <button onClick={handleClearSearch} aria-label="Aramayı temizle" style={clearButtonStyle}>×</button>}
         </div>
 
         {/* Embedded Filters Content */}
@@ -379,26 +376,26 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSe
           border: '1px solid var(--sidebar-border-color)',
           boxShadow: 'inset 0 4px 10px rgba(255,255,255,0.06)'
         }}>
-            <CustomDropdown options={availableLanguages} value={activeLanguageFilter} onChange={setActiveLanguageFilter} />
+            <CustomDropdown options={availableLanguages} value={filters.language} onChange={(language) => onFiltersChange({ ...filters, language })} />
 
             <div style={{ display: 'flex', width: '100%', backgroundColor: 'rgba(0,0,0,0.25)', borderRadius: '8px', padding: '4px', gap: '4px', boxShadow: 'inset 0 2px 5px rgba(0,0,0,0.3)' }}>
               <div
-                style={getSegmentStyle('Köken Dil', languageMode === 'origin')}
-                onClick={() => { setLanguageMode('origin'); setActiveLanguageFilter('Tüm Diller'); }}
+                style={getSegmentStyle('Köken Dil', filters.mode === 'origin')}
+                onClick={() => handleModeChange('origin')}
                 role="button"
                 tabIndex={0}
-                aria-pressed={languageMode === 'origin'}
-                onKeyDown={onKeyActivate(() => { setLanguageMode('origin'); setActiveLanguageFilter('Tüm Diller'); })}
+                aria-pressed={filters.mode === 'origin'}
+                onKeyDown={onKeyActivate(() => handleModeChange('origin'))}
               >
                 Köken Dil
               </div>
               <div
-                style={getSegmentStyle('Geçiş Dili', languageMode === 'immediate')}
-                onClick={() => { setLanguageMode('immediate'); setActiveLanguageFilter('Tüm Diller'); }}
+                style={getSegmentStyle('Geçiş Dili', filters.mode === 'immediate')}
+                onClick={() => handleModeChange('immediate')}
                 role="button"
                 tabIndex={0}
-                aria-pressed={languageMode === 'immediate'}
-                onKeyDown={onKeyActivate(() => { setLanguageMode('immediate'); setActiveLanguageFilter('Tüm Diller'); })}
+                aria-pressed={filters.mode === 'immediate'}
+                onKeyDown={onKeyActivate(() => handleModeChange('immediate'))}
               >
                 Geçiş Dili
               </div>
@@ -408,12 +405,12 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSe
               {(['O. Öncesi', 'Osmanlı', 'Cumhuriyet'] as const).map(period => (
                 <div
                   key={period}
-                  style={getSegmentStyle(period, activePeriodFilter === period)}
-                  onClick={() => setActivePeriodFilter(prev => prev === period ? 'Tüm Dönemler' : period)}
+                  style={getSegmentStyle(period, filters.period === period)}
+                  onClick={() => handlePeriodToggle(period)}
                   role="button"
                   tabIndex={0}
-                  aria-pressed={activePeriodFilter === period}
-                  onKeyDown={onKeyActivate(() => setActivePeriodFilter(prev => prev === period ? 'Tüm Dönemler' : period))}
+                  aria-pressed={filters.period === period}
+                  onKeyDown={onKeyActivate(() => handlePeriodToggle(period))}
                 >
                   {period}
                 </div>
@@ -449,10 +446,10 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSe
       </div>
 
       <ul style={wordListStyle}>
-        {!isSearching && (
+        {!isSearching && !hasListError && (
           <div style={{ padding: '0 10px 10px 10px', fontSize: '0.8rem', color: '#6A8688', display: 'flex', justifyContent: 'space-between' }}>
-            <span>{filteredWordsForList.length} kelime bulundu</span>
-            {filteredWordsForList.length > 0 && <span>Sayfa {currentPage} / {totalPages}</span>}
+            <span>{fetchedList ? `${fetchedList.total.toLocaleString('tr-TR')} kelime bulundu` : `Rastgele ${allWords.length} kelime`}</span>
+            {listedWords.length > 0 && <span>Sayfa {currentPage} / {totalPages}</span>}
           </div>
         )}
         
@@ -460,7 +457,11 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSe
           <div style={{ padding: '20px', textAlign: 'center', color: '#6A8688', opacity: 0.8, fontStyle: 'italic' }}>Aranıyor...</div>
         )}
         
-        {!isSearching && paginatedWords.map(word => (
+        {!isSearching && hasListError && (
+          <div role="alert" style={{ padding: '20px', textAlign: 'center', color: '#6A8688' }}>Kelimeler getirilemedi. Bağlantınızı kontrol edip tekrar deneyin.</div>
+        )}
+
+        {!isSearching && !hasListError && paginatedWords.map(word => (
           <li key={`${word.id}-${word.word}`} onClick={() => onWordSelect(word)} role="button" tabIndex={0} onKeyDown={onKeyActivate(() => onWordSelect(word))} style={wordItemStyle} onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--sidebar-item-hover-bg)'; e.currentTarget.style.borderLeft = '4px solid var(--sidebar-header-bg)'; }} onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.borderLeft = '4px solid transparent'; }}>
             <div style={{ fontWeight: 700, fontSize: '1rem' }}>{word.word}</div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2px' }}>
@@ -470,12 +471,12 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSe
           </li>
         ))}
         
-        {!isSearching && filteredWordsForList.length === 0 && (
+        {!isSearching && !hasListError && listedWords.length === 0 && (
           <div style={{ padding: '20px', textAlign: 'center', color: '#6A8688', opacity: 0.8 }}>Sonuç bulunamadı.</div>
         )}
 
         {/* Pagination Controls */}
-        {!isSearching && totalPages > 1 && (
+        {!isSearching && !hasListError && totalPages > 1 && (
           <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', marginTop: '15px', paddingBottom: '15px' }}>
             <button 
               onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
@@ -486,9 +487,9 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSe
             </button>
             <span style={{ display: 'flex', alignItems: 'center', fontSize: '0.85rem', color: 'var(--sidebar-text-primary)' }}>{currentPage}</span>
             <button 
-              onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-              disabled={currentPage === totalPages}
-              style={{ ...paginationButtonStyle, opacity: currentPage === totalPages ? 0.5 : 1, cursor: currentPage === totalPages ? 'default' : 'pointer' }}
+              onClick={goToNextPage}
+              disabled={currentPage === totalPages || isLoadingMore}
+              style={{ ...paginationButtonStyle, opacity: currentPage === totalPages || isLoadingMore ? 0.5 : 1, cursor: currentPage === totalPages ? 'default' : isLoadingMore ? 'wait' : 'pointer' }}
             >
               Sonraki
             </button>
@@ -504,11 +505,12 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ allWords, dailyWord, onWordSe
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'relative', zIndex: 2 }}>
             <div className="word-of-the-day-title" style={{ fontSize: '1.4rem', letterSpacing: '0.5px', color: 'var(--etymology-text)' }}>{dailyWord.word}</div>
-            <div className="word-of-the-day-lang" style={{ border: '1px solid rgba(255, 255, 255, 0.2)', background: 'rgba(255, 255, 255, 0.05)', backdropFilter: 'blur(4px)' }}>{dailyWord.ultimateOriginLanguage || dailyWord.originLanguage}</div>
+            <div className="word-of-the-day-lang" style={{ border: '1px solid var(--badge-border)', background: 'var(--badge-bg)', color: 'var(--badge-text)' }}>{dailyWord.ultimateOriginLanguage || dailyWord.originLanguage}</div>
           </div>
         </div>
       )}
     </div>
   );
 };
-export default LeftSidebar;
+
+export default React.memo(LeftSidebar);

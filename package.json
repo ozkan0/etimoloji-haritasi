@@ -6,27 +6,35 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
     "@heroicons/react": "^2.2.0",
     "@supabase/supabase-js": "^2.53.0",
     "leaflet": "^1.9.4",
-    "next": "^16.2.5",
+    "next": "^16.5.3",
     "point-in-polygon": "^1.1.0",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "react-leaflet": "^5.0.0"
   },
   "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/leaflet": "^1.9.20",
-    "@types/node": "^20",
+    "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9.39.4",
-    "eslint-config-next": "^16.2.10",
-    "typescript": "^5"
+    "eslint-config-next": "^16.5.3",
+    "jsdom": "^31.3.0",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "postcss": "^8.5.10"

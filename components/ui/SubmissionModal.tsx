@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { albertSans } from '../../styles/fonts';
-import { submitFeedback } from '../../lib/api';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { ApiError, submitFeedback } from '../../lib/api';
 import { trackEvent } from '../../lib/analytics';
 
 interface SubmissionModalProps {
@@ -34,12 +35,7 @@ const SubmissionModal: React.FC<SubmissionModalProps> = ({ isOpen, onClose, type
     }
   }, [isOpen]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
+  useEscapeKey(isOpen, onClose);
 
   if (!isOpen || !mounted) return null;
 
@@ -88,7 +84,7 @@ const SubmissionModal: React.FC<SubmissionModalProps> = ({ isOpen, onClose, type
       onSuccess();
       onClose();
     } catch (err) {
-      setErrorMsg('Bir hata oluştu. Lütfen tekrar deneyin.');
+      setErrorMsg(err instanceof ApiError ? err.message : 'Bir hata oluştu. Lütfen tekrar deneyin.');
     } finally {
       setIsSubmitting(false);
     }

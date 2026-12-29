@@ -1,6 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { supabase } from '../../lib/supabaseClient';
+import React, { useEffect, useMemo, useState } from 'react';
+import { getWordCounts } from '../../lib/api';
+import type { WordCounts } from '../../lib/regions';
+import { countWords, rankLanguages } from '../../lib/stats';
+import type { LanguageMode } from '../../types/types';
 import VerticalBarChart from '../features/graphs/VerticalBarChart';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 
 interface StatsPanelProps {
   isOpen: boolean;
@@ -8,49 +12,23 @@ interface StatsPanelProps {
 }
 
 const StatsPanel: React.FC<StatsPanelProps> = ({ isOpen, onClose }) => {
-  const [loading, setLoading] = useState(false);
-  const [langStats, setLangStats] = useState<{ label: string, value: number }[]>([]);
-  const [immediateLangStats, setImmediateLangStats] = useState<{ label: string, value: number }[]>([]);
-  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
-  const [displayMode, setDisplayMode] = useState<'origin' | 'immediate'>('origin');
+  const [counts, setCounts] = useState<WordCounts | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [displayMode, setDisplayMode] = useState<LanguageMode>('origin');
+  const activeData = useMemo(() => (counts ? rankLanguages(counts[displayMode]) : []), [counts, displayMode]);
 
-  const fetchStats = async () => {
-    setLoading(true);
-    const { data, error } = await supabase
-      .from('cached_stats')
-      .select('*')
-      .eq('id', 1)
-      .single();
-
-    if (error) {
-      console.error('Stats fetch error:', error);
-      setLoading(false);
-      return;
-    }
-
-    if (data) {
-      setLangStats(data.lang_stats || []);
-      setImmediateLangStats(data.immediate_lang_stats || []);
-      
-      if (data.updated_at) {
-          const dateObj = new Date(data.updated_at);
-          setLastUpdated(dateObj.toLocaleString('tr-TR', { 
-            day: '2-digit', 
-            month: 'short', 
-            year: 'numeric', 
-            hour: '2-digit', 
-            minute: '2-digit' 
-          }));
-      }
-    }
-    setLoading(false);
-  };
+  useEscapeKey(isOpen, onClose);
 
   useEffect(() => {
-    if (isOpen && langStats.length === 0) {
-      fetchStats();
-    }
-  }, [isOpen]);
+    if (!isOpen || counts) return;
+    setFailed(false);
+    getWordCounts()
+      .then(setCounts)
+      .catch((error) => {
+        console.error('Stats fetch error:', error);
+        setFailed(true);
+      });
+  }, [isOpen, counts]);
 
   // --- STYLES ---
 
@@ -121,7 +99,6 @@ const StatsPanel: React.FC<StatsPanelProps> = ({ isOpen, onClose }) => {
     transition: 'all 0.2s',
   });
 
-  const activeData = displayMode === 'origin' ? langStats : immediateLangStats;
   const activeTitle = displayMode === 'origin' ? "Köken Dili Dağılımı" : "Geçiş Dili Dağılımı";
   const activeColor = displayMode === 'origin' ? "#3b82f6" : "#10b981";
 
@@ -138,13 +115,12 @@ const StatsPanel: React.FC<StatsPanelProps> = ({ isOpen, onClose }) => {
                 fontSize: '0.75rem',
                 color: 'var(--sidebar-text-secondary)',
                 fontWeight: 500,
-                backgroundColor: 'rgba(0,0,0,0.2)',
+                backgroundColor: 'var(--card-bg)',
                 padding: '4px 10px',
                 borderRadius: '6px',
-                border: '1px solid rgba(255,255,255,0.05)',
-                boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.5)'
+                border: '1px solid var(--divider)'
             }}>
-                {lastUpdated ? (
+                {counts ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <div style={{
                             width: '6px',
@@ -153,17 +129,17 @@ const StatsPanel: React.FC<StatsPanelProps> = ({ isOpen, onClose }) => {
                             backgroundColor: '#10b981',
                             boxShadow: '0 0 8px #10b981'
                         }} />
-                        Son Analiz: {lastUpdated}
+                        {countWords(counts.origin).toLocaleString('tr-TR')} kelime
                     </div>
                 ) : (
-                    <span>Yükleniyor...</span>
+                    <span>{failed ? 'Bağlantı hatası' : 'Yükleniyor...'}</span>
                 )}
             </div>
         </div>
 
-        {loading ? (
+        {!counts ? (
           <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sidebar-text-secondary)' }}>
-            Veriler Analiz Ediliyor...
+            {failed ? 'İstatistikler yüklenemedi. Lütfen biraz sonra tekrar deneyin.' : 'Veriler Analiz Ediliyor...'}
           </div>
         ) : (
           <div style={contentContainer}>
@@ -199,4 +175,4 @@ const StatsPanel: React.FC<StatsPanelProps> = ({ isOpen, onClose }) => {
   );
 };
 
-export default StatsPanel;
+export default React.memo(StatsPanel);

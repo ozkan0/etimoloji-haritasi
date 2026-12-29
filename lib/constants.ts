@@ -4,19 +4,32 @@ export const APP_CONFIG = {
   DEFAULT_LIMIT_PER_LANG: 5,
 };
 
+// for link previews, unless NEXT_PUBLIC_SITE_URL is set
+export const SITE_URL = 'https://etimoloji-haritasi.vercel.app';
+
+export const ALL_LANGUAGES = 'Tüm Diller';
+export const ALL_PERIODS = 'Tüm Dönemler';
+export const UNKNOWN_LANGUAGE = 'Bilinmiyor';
+
+// gemini-2.5-flash was shut down on 2026-12-01, google names this one as its replacement
+export const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+
 export const MAP_CONFIG = {
   DEFAULT_CENTER: [39.9334, 32.8597] as [number, number],
   DEFAULT_ZOOM: 5,
   MIN_ZOOM: 3,
+  // lets phones see a journey from japan or peru in one piece
+  JOURNEY_MIN_ZOOM: 2,
   MAX_ZOOM: 7,
   BOUNDS: [
     [-40, -80], 
     [75, 170], 
   ] as [[number, number], [number, number]],
   TILES: {
-    LIGHT: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+    LIGHT: (token: string) => `https://{s}.tile.jawg.io/jawg-light/{z}/{x}/{y}{r}.png?access-token=${token}`,
     DARK: (token: string) => `https://{s}.tile.jawg.io/cff409a6-f8fe-4c7b-a746-46097db4ee20/{z}/{x}/{y}{r}.png?access-token=${token}`,
-    DARK_FALLBACK: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+    // careful: carto basemaps now need an api key, so no-token fallback is plain osm
+    FALLBACK: "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
   }
 };
 

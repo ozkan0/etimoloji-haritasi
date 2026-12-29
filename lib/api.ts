@@ -1,13 +1,26 @@
 import { getGeminiKey } from './apiKey';
+import type { DailyGame } from './dailyGame';
+import type { WordCounts } from './regions';
 
 export interface TdkMeaning {
   type?: string;
   text: string;
 }
 
-export interface TdkResponse {
+// words that are spelled the same but have different origins are separate entries
+export interface TdkEntry {
+  word: string;
+  // "Fransızca passe", empty for native turkish words
+  origin: string;
   meanings: TdkMeaning[];
   example?: string | null;
+  // number of idioms and compounds it is part of
+  phrases?: number;
+}
+
+// no entries when tdk does not know the word
+export interface TdkResponse {
+  entries: TdkEntry[];
 }
 
 interface AiResponse {
@@ -17,12 +30,13 @@ interface AiResponse {
 const meaningCache = new Map<string, TdkResponse>();
 const pendingMeaningRequests = new Map<string, Promise<TdkResponse>>();
 
+// carries a message from our own api, so it is safe to show to visitors
+export class ApiError extends Error {}
+
 async function handleResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
-    const err = new Error(errorData.error || `API Error: ${response.status}`);
-    (err as Error & { code?: string }).code = errorData.code;
-    throw err;
+    throw new ApiError(errorData.error || `Sunucu hatası (${response.status}). Lütfen tekrar deneyin.`);
   }
   return response.json();
 }
@@ -44,22 +58,7 @@ export const getWordMeaning = async (word: string): Promise<TdkResponse> => {
     try {
       const response = await fetch(`/api/getTdkMeaning?word=${encodeURIComponent(word)}`);
 
-      if (response.status === 404) {
-        const data = await response.json().catch(() => ({
-          meanings: [{ text: 'TDK sözlüğünde kayıt bulunamadı.' }],
-          example: null,
-        }));
-
-        const notFoundResponse: TdkResponse = {
-          meanings: Array.isArray(data.meanings) ? data.meanings : [{ text: 'TDK sözlüğünde kayıt bulunamadı.' }],
-          example: data.example ?? null,
-        };
-
-        meaningCache.set(cacheKey, notFoundResponse);
-        return notFoundResponse;
-      }
-
-      const data = await handleResponse<TdkResponse>(response);
+      const data = response.status === 404 ? { entries: [] } : await handleResponse<TdkResponse>(response);
       meaningCache.set(cacheKey, data);
       return data;
     } finally {
@@ -70,6 +69,21 @@ export const getWordMeaning = async (word: string): Promise<TdkResponse> => {
   pendingMeaningRequests.set(cacheKey, requestPromise);
   return requestPromise;
 };
+
+let wordCounts: Promise<WordCounts> | null = null;
+
+// the map and the statistics share one request
+export const getWordCounts = (): Promise<WordCounts> => {
+  wordCounts ??= fetch('/api/wordCounts')
+    .then((response) => handleResponse<WordCounts>(response))
+    .catch((error) => {
+      wordCounts = null;
+      throw error;
+    });
+  return wordCounts;
+};
+
+export const getDailyGame = async (): Promise<DailyGame> => handleResponse<DailyGame>(await fetch('/api/dailyGame'));
 
 export const getAiEtymology = async (word: string): Promise<AiResponse> => {
   const headers: Record<string, string> = {};

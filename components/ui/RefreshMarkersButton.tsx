@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { readStorage, writeStorage } from '../../lib/storage';
 
 interface RefreshMarkersButtonProps {
   onClick: () => void;
@@ -17,7 +18,7 @@ const RefreshMarkersButton: React.FC<RefreshMarkersButtonProps> = ({ onClick, is
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    try { if (localStorage.getItem(HINT_KEY)) setSeen(true); } catch {}
+    if (readStorage(HINT_KEY)) setSeen(true);
   }, []);
 
   const shouldShow = armed && !seen && !panelOpen;
@@ -37,7 +38,7 @@ const RefreshMarkersButton: React.FC<RefreshMarkersButtonProps> = ({ onClick, is
 
   const markSeen = () => {
     setSeen(true);
-    try { localStorage.setItem(HINT_KEY, '1'); } catch {}
+    writeStorage(HINT_KEY, '1');
   };
 
   const handleClick = () => {

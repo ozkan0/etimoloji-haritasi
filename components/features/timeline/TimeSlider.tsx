@@ -21,11 +21,8 @@ const TimeSlider: React.FC<TimeSliderProps> = ({ year, onChange, isLeftOpen, isR
     yearRef.current = year;
   }, [year]);
 
-  const isMaintenanceDisabled = false;
-
-  const getPercentage = () => {
-    return ((year - minYear) / (maxYear - minYear)) * 100;
-  };
+  // measured along the ruler, which starts and ends 40px inside the container
+  const yearPosition = `calc(40px + (100% - 80px) * ${(year - minYear) / (maxYear - minYear)})`;
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -107,7 +104,7 @@ const TimeSlider: React.FC<TimeSliderProps> = ({ year, onChange, isLeftOpen, isR
       {/* Play Button */}
       <button
         onClick={togglePlay}
-        disabled={disabled || isMaintenanceDisabled}
+        disabled={disabled}
         aria-label={isPlaying ? 'Duraklat' : 'Oynat'}
         style={{
           position: 'absolute',
@@ -136,20 +133,11 @@ const TimeSlider: React.FC<TimeSliderProps> = ({ year, onChange, isLeftOpen, isR
         )}
       </button>
 
-      <div style={{
-        position: 'absolute', top: '-15px', color: '#ffb74d', fontSize: '0.85rem', fontWeight: 600,
-        backgroundColor: 'rgba(0,0,0,0.6)', padding: '4px 12px', borderRadius: '12px', zIndex: 10,
-        boxShadow: '0 2px 8px rgba(0,0,0,0.3)', pointerEvents: 'none',
-        display: isMaintenanceDisabled ? 'block' : 'none'
-      }}>
-        Zaman Çizelgesi Yapım Aşamasında (Yüzyıl sistemine geçiliyor)
-      </div>
-
-      {!isMaintenanceDisabled && !disabled && (
+      {!disabled && (
         <>
           <div style={{
             position: 'absolute',
-            left: `${getPercentage()}%`,
+            left: yearPosition,
             bottom: '40px',
             transform: 'translateX(-50%)',
             backgroundColor: 'var(--detailspanel-header-bg)',
@@ -168,7 +156,7 @@ const TimeSlider: React.FC<TimeSliderProps> = ({ year, onChange, isLeftOpen, isR
 
           <div style={{
             position: 'absolute',
-            left: `${getPercentage()}%`,
+            left: yearPosition,
             bottom: '0',
             height: '40px',
             width: '2px',
@@ -181,7 +169,7 @@ const TimeSlider: React.FC<TimeSliderProps> = ({ year, onChange, isLeftOpen, isR
         </>
       )}
 
-      <div style={{ ...rulerContainerStyle, opacity: isMaintenanceDisabled || disabled ? 0.3 : 1 }}>
+      <div style={{ ...rulerContainerStyle, opacity: disabled ? 0.3 : 1 }}>
         {renderTicks}
       </div>
 
@@ -193,8 +181,8 @@ const TimeSlider: React.FC<TimeSliderProps> = ({ year, onChange, isLeftOpen, isR
         aria-label="Yıl seçici"
         onChange={(e) => onChange(parseInt(e.target.value))}
         className="chronas-slider"
-        style={{ ...inputStyle, pointerEvents: isMaintenanceDisabled || disabled ? 'none' : 'auto' }}
-        disabled={isMaintenanceDisabled || disabled}
+        style={{ ...inputStyle, pointerEvents: disabled ? 'none' : 'auto' }}
+        disabled={disabled}
       />
 
       <style jsx>{`
@@ -227,9 +215,10 @@ const rulerContainerStyle: React.CSSProperties = {
   transition: 'opacity 0.3s ease'
 };
 
+// half of the 40px thumb sticks out on both sides, so its middle reaches the ends of the ruler
 const inputStyle: React.CSSProperties = {
-  position: 'absolute', bottom: '10px', left: '40px',
-  width: 'calc(100% - 80px)', height: '40px', zIndex: 3,
+  position: 'absolute', bottom: '10px', left: '20px',
+  width: 'calc(100% - 40px)', height: '40px', zIndex: 3,
   margin: 0
 };
 

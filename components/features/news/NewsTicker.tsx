@@ -11,6 +11,7 @@ const NewsTicker: React.FC<NewsTickerProps> = ({ newsItems }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const innerRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLParagraphElement>(null);
+  const currentText = newsItems.length > 0 ? newsItems[currentIndex % newsItems.length].text : null;
 
   useEffect(() => {
     const measure = () => {
@@ -26,9 +27,9 @@ const NewsTicker: React.FC<NewsTickerProps> = ({ newsItems }) => {
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [currentIndex]);
+  }, [currentIndex, currentText]);
 
-  if (!newsItems || newsItems.length === 0) {
+  if (currentText === null) {
     return null;
   }
 
@@ -135,11 +136,11 @@ const NewsTicker: React.FC<NewsTickerProps> = ({ newsItems }) => {
           onAnimationIteration={handleAnimationEnd}
           onAnimationEnd={handleAnimationEnd}
         >
-          {newsItems[currentIndex].text}
+          {currentText}
         </p>
       </div>
     </div>
   );
 };
 
-export default NewsTicker;
+export default React.memo(NewsTicker);

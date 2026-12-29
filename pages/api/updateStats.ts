@@ -21,7 +21,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     try {
-        let allData: WordStatRow[] = [];
+        const lCounts: Record<string, number> = {};
+        const iCounts: Record<string, number> = {};
+        let total = 0;
         let hasMore = true;
         let lastId = 0;
         
@@ -37,24 +39,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
                 throw error;
             }
 
-            if (data && data.length > 0) {
-                allData = [...allData, ...(data as WordStatRow[])];
-                lastId = data[data.length - 1].id;
-            } else {
-                hasMore = false;
+            const page = (data ?? []) as WordStatRow[];
+            for (const row of page) {
+                const lang = row.originLanguage || 'Bilinmiyor';
+                lCounts[lang] = (lCounts[lang] || 0) + 1;
+
+                const immLang = row.immediateLanguage || 'Bilinmiyor';
+                iCounts[immLang] = (iCounts[immLang] || 0) + 1;
             }
+
+            total += page.length;
+            hasMore = page.length > 0;
+            if (hasMore) lastId = page[page.length - 1].id;
         }
-
-        const lCounts: Record<string, number> = {};
-        const iCounts: Record<string, number> = {};
-
-        allData.forEach((row) => {
-            const lang = row.originLanguage || 'Bilinmiyor';
-            lCounts[lang] = (lCounts[lang] || 0) + 1;
-
-            const immLang = row.immediateLanguage || 'Bilinmiyor';
-            iCounts[immLang] = (iCounts[immLang] || 0) + 1;
-        });
 
         const processStats = (countsMap: Record<string, number>) => {
             const processed: Record<string, number> = { 'Diğer': 0 };
@@ -96,7 +93,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
         res.status(200).json({ 
             success: true, 
-            message: `Stats cached successfully! Analyzed ${allData.length} records.`,
+            message: `Stats cached successfully! Analyzed ${total} records.`,
             stats: { langs: sortedLangs.length, immediateLangs: sortedImmediateLangs.length }
         });
     } catch (error) {

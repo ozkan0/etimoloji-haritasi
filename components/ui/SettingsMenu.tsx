@@ -4,15 +4,20 @@ import AboutButton from './AboutButton';
 import StatsButton from './StatsButton';
 import ApiKeyButton from './ApiKeyButton';
 import ApiKeyModal from './ApiKeyModal';
+import Switch from './Switch';
+import { readStorage, writeStorage } from '../../lib/storage';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 
 interface SettingsMenuProps {
   onAboutClick: () => void;
   onStatsClick: () => void;
   limitPerLang: number;
   onLimitChange: (value: number) => void;
+  showRegions: boolean;
+  onRegionsToggle: () => void;
 }
 
-const SettingsMenu: React.FC<SettingsMenuProps> = ({ onAboutClick, onStatsClick, limitPerLang, onLimitChange }) => {
+const SettingsMenu: React.FC<SettingsMenuProps> = ({ onAboutClick, onStatsClick, limitPerLang, onLimitChange, showRegions, onRegionsToggle }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [apiKeyOpen, setApiKeyOpen] = useState(false);
   const [mapEffectsEnabled, setMapEffectsEnabled] = useState(true);
@@ -30,16 +35,18 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onAboutClick, onStatsClick,
   }, []);
 
   useEffect(() => {
-    const stored = localStorage.getItem('mapEffectsEnabled');
+    const stored = readStorage('mapEffectsEnabled');
     if (stored !== null) {
       setMapEffectsEnabled(stored === 'true');
     }
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('mapEffectsEnabled', String(mapEffectsEnabled));
+    writeStorage('mapEffectsEnabled', String(mapEffectsEnabled));
     document.body.setAttribute('data-map-effects', mapEffectsEnabled ? 'on' : 'off');
   }, [mapEffectsEnabled]);
+
+  useEscapeKey(isOpen, () => setIsOpen(false));
 
   const toggleMenu = () => {
     setIsOpen(prev => !prev);
@@ -69,7 +76,8 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onAboutClick, onStatsClick,
         onMouseLeave={(e) => {
           if (!isOpen) e.currentTarget.style.backgroundColor = 'var(--sidebar-header-bg)';
         }}
-        title="Settings"
+        title="Ayarlar"
+        aria-label="Ayarlar"
       >
         <svg 
           width="18" 
@@ -112,53 +120,8 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onAboutClick, onStatsClick,
         }}>
           <ThemeSwitch />
 
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginTop: '12px',
-          }}>
-            <div style={{
-              fontSize: '0.8rem',
-              fontWeight: 600,
-              color: 'var(--sidebar-text-secondary)',
-            }}>
-              Harita efektleri
-            </div>
-            <button
-              role="switch"
-              aria-checked={mapEffectsEnabled}
-              aria-label="Harita efektlerini aç/kapat"
-              onClick={() => setMapEffectsEnabled(prev => !prev)}
-              style={{
-                position: 'relative',
-                width: '48px',
-                height: '26px',
-                flexShrink: 0,
-                borderRadius: '999px',
-                border: '1px solid var(--sidebar-border-color)',
-                backgroundColor: mapEffectsEnabled
-                  ? 'var(--primary-action-emerald)'
-                  : 'var(--sidebar-border-color)',
-                cursor: 'pointer',
-                padding: 0,
-                transition: 'background-color 0.2s ease',
-              }}
-            >
-              <span style={{
-                position: 'absolute',
-                top: '2px',
-                left: '2px',
-                width: '22px',
-                height: '22px',
-                borderRadius: '50%',
-                backgroundColor: '#ffffff',
-                boxShadow: '0 1px 3px rgba(0, 0, 0, 0.3)',
-                transform: mapEffectsEnabled ? 'translateX(22px)' : 'translateX(0)',
-                transition: 'transform 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-              }} />
-            </button>
-          </div>
+          <Switch text="Harita efektleri" label="Harita efektlerini aç/kapat" isOn={mapEffectsEnabled} onToggle={() => setMapEffectsEnabled(prev => !prev)} />
+          <Switch text="Bölge renkleri" label="Bölge renklerini aç/kapat" isOn={showRegions} onToggle={onRegionsToggle} />
 
           <div style={{
             fontSize: '0.8rem',
@@ -176,6 +139,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onAboutClick, onStatsClick,
           }}>
             <input
               type="range"
+              aria-label="Haritada dil başına kelime"
               min="5"
               max="25"
               value={limitPerLang}
@@ -212,9 +176,9 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onAboutClick, onStatsClick,
           flexDirection: 'column',
           gap: '8px',
         }}>
-          <StatsButton onClick={onStatsClick} />
+          <StatsButton onClick={() => { onStatsClick(); setIsOpen(false); }} />
           <ApiKeyButton onClick={() => { setApiKeyOpen(true); setIsOpen(false); }} />
-          <AboutButton onClick={onAboutClick} />
+          <AboutButton onClick={() => { onAboutClick(); setIsOpen(false); }} />
         </div>
       </div>
 

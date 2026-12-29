@@ -6,16 +6,18 @@ interface LoadingScreenProps {
 }
 
 const LoadingScreen: React.FC<LoadingScreenProps> = ({ isLoading }) => {
-  const [shouldRender, setShouldRender] = useState(true);
+  const [hasFadedOut, setHasFadedOut] = useState(false);
 
   useEffect(() => {
-    if (!isLoading) {
-      const timer = setTimeout(() => setShouldRender(false), 500);
-      return () => clearTimeout(timer);
-    }
+    if (isLoading) return;
+    const timer = setTimeout(() => setHasFadedOut(true), 500);
+    return () => {
+      clearTimeout(timer);
+      setHasFadedOut(false);
+    };
   }, [isLoading]);
 
-  if (!shouldRender) return null;
+  if (hasFadedOut && !isLoading) return null;
 
   return (
     <div className={`loading-screen ${!isLoading ? 'fade-out' : ''} ${albertSans.className}`}>
@@ -32,8 +34,8 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({ isLoading }) => {
           left: 0;
           width: 100vw;
           height: 100vh;
-          background: #212934;
-          color: white;
+          background: var(--detailspanel-bg);
+          color: var(--sidebar-text-primary);
           display: flex;
           align-items: center;
           justify-content: center;
@@ -71,9 +73,9 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({ isLoading }) => {
         }
 
         .loader-line {
-          width: 0;
+          width: 200px;
           height: 4px;
-          background: linear-gradient(90deg, #0ea5e9, #6366f1);
+          background: var(--journey);
           border-radius: 2px;
           animation: loadWidth 1.5s ease-in-out infinite;
         }
@@ -84,9 +86,9 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({ isLoading }) => {
         }
 
         @keyframes loadWidth {
-          0% { width: 0; opacity: 0; }
-          50% { width: 100px; opacity: 1; }
-          100% { width: 200px; opacity: 0; }
+          0% { transform: scaleX(0); opacity: 0; }
+          50% { transform: scaleX(0.5); opacity: 1; }
+          100% { transform: scaleX(1); opacity: 0; }
         }
       `}</style>
     </div>

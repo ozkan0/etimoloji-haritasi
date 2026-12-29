@@ -12,6 +12,14 @@ body {
   transition: background-color 0.3s ease;
 }
 
+/* browsers give these a font of their own */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
 /* --- THEME VARIABLES --- */
 
 /* Light Theme */
@@ -54,6 +62,8 @@ body {
 
   --detailspanel-bg: #f4f9fc;
   --etymology-section-bg: #e8f1f5;
+  --card-bg: #ffffff;
+  --divider: rgba(0, 0, 0, 0.09);
   --etymology-text: #4a3f30;
   --orange-accent: #d84315;
   --controversial-text: #b45309;
@@ -69,6 +79,25 @@ body {
   --badge-active-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.28);
   --badge-text: #334155;
   --badge-active-text: #9a3412;
+
+  --journey: #b45309;
+  --journey-contrast: #ffffff;
+
+  --game-right: #00796b;
+  --game-right-bg: rgba(0, 121, 107, 0.14);
+  --game-wrong: #c62828;
+  --game-wrong-bg: rgba(198, 40, 40, 0.12);
+
+  /* region fills are blended with the map, "seen" is what comes out over land */
+  --region-blend: multiply;
+  --region-1: #d0edec;
+  --region-2: #aadbd7;
+  --region-3: #82c8c2;
+  --region-4: #5ab4af;
+  --region-seen-1: #c9e5e2;
+  --region-seen-2: #a4d3ce;
+  --region-seen-3: #7dc1ba;
+  --region-seen-4: #57aea7;
 }
 
 /* Dark Theme */
@@ -85,6 +114,8 @@ body {
   --detailspanel-bg: #16212E;
 
   --etymology-section-bg: #162E35;
+  --card-bg: rgba(0, 0, 0, 0.2);
+  --divider: rgba(255, 255, 255, 0.07);
   --etymology-text: #F1E9DA;
   --orange-accent: #FF7043;
   --controversial-text: #FFD54F;
@@ -100,6 +131,24 @@ body {
   --badge-active-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.9), inset 0 -1px 2px rgba(255, 255, 255, 0.07);
   --badge-text: #E2E8F0;
   --badge-active-text: #fff3e0;
+
+  --journey: #FACC15;
+  --journey-contrast: #1e293b;
+
+  --game-right: #2dc7b5;
+  --game-right-bg: rgba(45, 199, 181, 0.18);
+  --game-wrong: #f17c7c;
+  --game-wrong-bg: rgba(241, 124, 124, 0.16);
+
+  --region-blend: screen;
+  --region-1: #002422;
+  --region-2: #033d39;
+  --region-3: #055952;
+  --region-4: #09746c;
+  --region-seen-1: #32504d;
+  --region-seen-2: #366460;
+  --region-seen-3: #387a74;
+  --region-seen-4: #3b9089;
 
   --main-buttons-bg: #253347;
   --main-buttons-hover-bg: #1A2634;
@@ -146,7 +195,6 @@ body {
   padding: 4px 10px;
   font-family: var(--font-albert-sans), sans-serif;
   font-weight: 700;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -156,30 +204,57 @@ body {
   transform: translate(-50%, -50%);
   transform-origin: center center;
   user-select: none;
-  animation: red-pulse 3s infinite ease-in-out;
-  transition: transform 0.1s cubic-bezier(0.4, 0, 0.2, 1), font-size 0.2s, padding 0.2s, background-color 0.2s;
+  transition: transform 0.1s cubic-bezier(0.4, 0, 0.2, 1), font-size 0.2s, padding 0.2s, background-color 0.2s, opacity 0.3s;
 }
 
-@keyframes red-pulse {
-  0% {
-    border-color: var(--marker-border);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-  }
+/* the pulse fades from a resting shadow to a red glow. both are separate layers and only
+   their opacity changes: animating border and shadow repainted every marker on every frame */
+.modern-marker::before,
+.modern-marker::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+}
 
+.modern-marker::before {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  animation: marker-shadow 3s infinite ease-in-out;
+}
+
+.modern-marker::after {
+  border: 1px solid #ef4444;
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.4);
+  opacity: 0;
+  animation: marker-glow 3s infinite ease-in-out;
+}
+
+@keyframes marker-shadow {
   50% {
-    border-color: #ef4444;
-    box-shadow: 0 0 12px rgba(239, 68, 68, 0.4);
-  }
-
-  100% {
-    border-color: var(--marker-border);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    opacity: 0;
   }
 }
 
-[data-map-effects='off'] .modern-marker,
-[data-map-effects='off'] .modern-marker.active {
+@keyframes marker-glow {
+  50% {
+    opacity: 1;
+  }
+}
+
+.word-marker-container:hover .modern-marker::before,
+.word-marker-container:hover .modern-marker::after {
   animation: none;
+}
+
+[data-map-effects='off'] .modern-marker::before,
+[data-map-effects='off'] .modern-marker::after,
+.modern-marker.active::before,
+.modern-marker.active::after {
+  content: none;
+}
+
+[data-map-effects='off'] .modern-marker.active {
   box-shadow: none;
 }
 
@@ -193,7 +268,6 @@ body {
 
 /* Active State */
 .modern-marker.active {
-  animation: none;
   background-color: var(--detailspanel-header-bg);
   color: white;
   border-color: white;
@@ -221,7 +295,6 @@ body {
 /* Interactions */
 .word-marker-container:hover .modern-marker {
   z-index: 9999;
-  animation: none;
   border-color: var(--main-buttons-bg);
   transform: translate(-50%, -50%) scale(1.05);
   background-color: var(--marker-bg);
@@ -237,6 +310,599 @@ body {
   transform: translate(-50%, -50%) scale(0.95) !important;
   transition: transform 0.05s ease-out;
   background-color: var(--sidebar-item-hover-bg);
+}
+
+/* --- REGIONS --- */
+
+/* multiply and screen leave the place names underneath readable */
+.leaflet-regions-pane {
+  z-index: 350;
+  mix-blend-mode: var(--region-blend);
+  transition: opacity 0.4s ease;
+}
+
+/* the route matters more than the numbers then */
+.map-has-journey .leaflet-regions-pane {
+  opacity: 0.45;
+}
+
+.region {
+  outline: none;
+  stroke: none;
+  fill: none;
+  fill-opacity: 1;
+  pointer-events: none;
+  transition: fill 0.4s ease;
+}
+
+.region.leaflet-interactive {
+  cursor: inherit;
+}
+
+.region[data-step='1'] { fill: var(--region-1); pointer-events: auto; }
+.region[data-step='2'] { fill: var(--region-2); pointer-events: auto; }
+.region[data-step='3'] { fill: var(--region-3); pointer-events: auto; }
+.region[data-step='4'] { fill: var(--region-4); pointer-events: auto; }
+
+.region-soft[data-step='1'] { fill: url(#region-soft-1); }
+.region-soft[data-step='2'] { fill: url(#region-soft-2); }
+.region-soft[data-step='3'] { fill: url(#region-soft-3); }
+.region-soft[data-step='4'] { fill: url(#region-soft-4); }
+
+.region-tooltip {
+  padding: 6px 10px;
+  border: 1px solid var(--sidebar-border-color);
+  border-radius: 8px;
+  background-color: var(--detailspanel-bg);
+  color: var(--sidebar-text-secondary);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  font-family: var(--font-albert-sans), sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  /* passing over a region on the way to a word should not flash it */
+  animation: journey-stop-in 0.15s 0.3s ease-out both;
+}
+
+.region-tooltip::before {
+  display: none;
+}
+
+.region-tooltip b {
+  color: var(--sidebar-text-primary);
+  font-weight: 800;
+}
+
+.region-legend {
+  position: fixed;
+  bottom: 84px;
+  z-index: 900;
+  padding: 8px 12px;
+  border: 1px solid var(--sidebar-border-color);
+  border-radius: 10px;
+  background-color: var(--detailspanel-bg);
+  color: var(--sidebar-text-secondary);
+  font-size: 0.65rem;
+  font-weight: 600;
+  pointer-events: none;
+  transition: left 0.3s ease-in-out;
+}
+
+.region-legend-title {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.region-legend-steps {
+  display: flex;
+  gap: 2px;
+}
+
+.region-legend-steps span {
+  width: 34px;
+}
+
+.region-legend-steps i {
+  display: block;
+  height: 8px;
+  margin-bottom: 3px;
+}
+
+/* --- WORD JOURNEY --- */
+
+.journey-line {
+  stroke: var(--journey);
+  stroke-dasharray: 1;
+  animation: journey-draw 1.6s ease-in-out both;
+}
+
+@keyframes journey-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+.map-has-journey .modern-marker:not(.active) {
+  opacity: 0.35;
+}
+
+/* hardly visible now, but a hundred of them slow down the drawing of the line */
+.map-has-journey .modern-marker::before,
+.map-has-journey .modern-marker::after {
+  animation-play-state: paused;
+}
+
+.map-has-journey .word-marker-container:hover .modern-marker {
+  opacity: 1;
+}
+
+.journey-stop-container {
+  z-index: 5000 !important;
+}
+
+.journey-stop {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  transform: translate(-50%, -11px);
+  font-family: var(--font-albert-sans), sans-serif;
+  animation: journey-stop-in 0.35s ease-out both;
+  animation-delay: calc(var(--stop) * 0.4s);
+}
+
+@keyframes journey-stop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.journey-stop-number {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background-color: var(--journey);
+  color: var(--journey-contrast);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.journey-stop-name {
+  padding: 2px 8px;
+  border: 1px solid var(--journey);
+  border-radius: 6px;
+  background-color: var(--detailspanel-bg);
+  color: var(--sidebar-text-primary);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+/* the word's own marker stands here, so the label moves below it */
+.journey-stop.at-word {
+  flex-direction: row;
+  transform: translate(-50%, 24px);
+}
+
+.map-flying .journey-line,
+.map-flying .journey-stop {
+  animation-play-state: paused;
+}
+
+[data-map-effects='off'] .journey-line,
+[data-map-effects='off'] .journey-stop {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .journey-line,
+  .journey-stop,
+  .game-route li::before,
+  .game-route li > span {
+    animation: none !important;
+  }
+}
+
+.journey-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--sidebar-border-color);
+  border-radius: 8px;
+  background-color: var(--accent-soft);
+  color: var(--sidebar-text-primary);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s ease;
+}
+
+.journey-strip:hover {
+  border-color: var(--journey);
+}
+
+.journey-strip-stop {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.journey-strip-arrow {
+  color: var(--journey);
+}
+
+/* --- DAILY GAME --- */
+
+.game-open-button {
+  position: fixed;
+  top: 1px;
+  right: 98px;
+  z-index: 1001;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--sidebar-border-color);
+  border-radius: 10px;
+  background-color: var(--sidebar-header-bg);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.game-open-button:hover {
+  background-color: var(--main-buttons-hover-bg);
+}
+
+/* today's game is still waiting */
+.game-open-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #FACC15;
+}
+
+.game-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background-color: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
+}
+
+.game-window {
+  display: flex;
+  flex-direction: column;
+  width: 460px;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--sidebar-border-color);
+  border-radius: 20px;
+  background-color: var(--detailspanel-bg);
+  color: var(--sidebar-text-primary);
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.5);
+}
+
+.game-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 16px 24px;
+  background-color: var(--sidebar-header-bg);
+  color: #ffffff;
+}
+
+.game-header h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.game-body {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 20px 24px 24px;
+  overflow-y: auto;
+  text-align: center;
+}
+
+.game-body button {
+  font-family: inherit;
+}
+
+.game-body button:focus-visible,
+.game-open-button:focus-visible {
+  outline: 2px solid var(--journey);
+  outline-offset: 2px;
+}
+
+.game-progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sidebar-text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.game-progress span {
+  margin-left: auto;
+}
+
+.game-progress i {
+  width: 30px;
+  height: 6px;
+  border-radius: 3px;
+  background-color: var(--sidebar-border-color);
+}
+
+.game-progress i[data-state='current'] { background-color: var(--journey); }
+.game-progress i[data-answer='right'] { background-color: var(--game-right); }
+.game-progress i[data-answer='wrong'] { background-color: var(--game-wrong); }
+
+.game-word {
+  margin: 0;
+  font-size: 2.6rem;
+  font-weight: 800;
+  letter-spacing: -0.8px;
+  line-height: 1.1;
+}
+
+.game-score {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+}
+
+.game-hint {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  margin: 8px 0 0;
+  color: var(--sidebar-text-secondary);
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
+.game-note {
+  margin: 0;
+  color: var(--sidebar-text-secondary);
+  font-size: 0.9rem;
+}
+
+.game-route {
+  display: flex;
+  min-height: 62px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.game-route li {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+/* the line from the stop before */
+.game-route li + li::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  right: 50%;
+  width: 100%;
+  border-top: 2px dashed var(--journey);
+}
+
+/* above the line */
+.game-route .journey-stop-number {
+  position: relative;
+  z-index: 1;
+}
+
+.game-route[data-known='false'] li:first-child .journey-stop-number {
+  border: 2px dashed var(--journey);
+  background-color: var(--detailspanel-bg);
+  color: var(--journey);
+}
+
+.game-route[data-known='true'] li + li::before {
+  border-top-style: solid;
+  transform-origin: left;
+  animation: game-route-draw 0.35s ease-out both;
+  animation-delay: calc((var(--stop) - 1) * 0.3s);
+}
+
+.game-route[data-known='true'] li > span {
+  animation: journey-stop-in 0.3s ease-out both;
+  animation-delay: calc(var(--stop) * 0.3s);
+}
+
+@keyframes game-route-draw {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.game-question {
+  margin: 0 0 12px;
+  font-weight: 700;
+}
+
+.game-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.game-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 1px solid var(--badge-border);
+  border-radius: 10px;
+  background-color: var(--badge-bg);
+  color: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, opacity 0.2s ease;
+}
+
+.game-option:disabled {
+  cursor: default;
+}
+
+.game-option:enabled:hover {
+  border-color: var(--journey);
+}
+
+.game-option[data-state='right'] {
+  border-color: var(--game-right);
+  background-color: var(--game-right-bg);
+}
+
+.game-option[data-state='wrong'] {
+  border-color: var(--game-wrong);
+  background-color: var(--game-wrong-bg);
+}
+
+.game-option[data-state='unused'] {
+  opacity: 0.45;
+}
+
+.game-mark {
+  font-weight: 800;
+}
+
+.game-mark.right { color: var(--game-right); }
+.game-mark.wrong { color: var(--game-wrong); }
+
+/* sits on the corner, so long names keep their space */
+.game-option .game-mark {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--detailspanel-bg);
+  font-size: 0.75rem;
+  line-height: 20px;
+  text-align: center;
+}
+
+.game-option .game-mark.right { background-color: var(--game-right); }
+.game-option .game-mark.wrong { background-color: var(--game-wrong); }
+
+.game-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.game-button {
+  flex: 1;
+  min-height: 44px;
+  padding: 8px 4px;
+  border: 1px solid var(--badge-border);
+  border-radius: 10px;
+  background-color: transparent;
+  color: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.game-button:hover {
+  background-color: var(--badge-bg);
+}
+
+.game-button.primary {
+  border-color: transparent;
+  background-color: var(--detailspanel-header-bg);
+  color: #ffffff;
+}
+
+.game-button.primary:hover {
+  background-color: var(--detailspanel-header-bg-hover);
+}
+
+.game-results {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--sidebar-border-color);
+  border-radius: 10px;
+  overflow: hidden;
+  list-style: none;
+}
+
+.game-results li + li {
+  border-top: 1px solid var(--sidebar-border-color);
+}
+
+.game-results button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.game-results button:hover {
+  background-color: var(--badge-bg);
+}
+
+.game-results button > :last-child {
+  margin-left: auto;
+  color: var(--sidebar-text-secondary);
+  font-weight: 600;
+}
+
+@media (max-width: 767px) {
+  /* there the ticker fills the space between the other two buttons */
+  .game-open-button {
+    top: 45px;
+    right: auto;
+    left: 10px;
+  }
 }
 
 /* --- SCROLLBARS --- */
@@ -362,46 +1028,6 @@ body {
 
 /* --- ANIMATIONS --- */
 
-/* Loading Screen */
-.loading-screen {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100vh;
-  width: 100vw;
-  background-color: #274472;
-  color: white;
-  font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif;
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 9999;
-  opacity: 1;
-  visibility: visible;
-  transition: opacity 0.5s ease-in-out, visibility 0.3s ease-in-out;
-}
-
-.loading-screen.finished {
-  opacity: 0;
-  visibility: hidden;
-}
-
-.loading-screen .loading-content {
-  text-align: center;
-}
-
-.loading-screen h1 {
-  font-size: 3rem;
-  font-weight: 700;
-  margin: 0;
-}
-
-.loading-screen p {
-  font-size: 1.2rem;
-  margin-top: 10px;
-  opacity: 0.8;
-}
-
 .leaflet-top.leaflet-right .leaflet-control-zoom {
   margin-top: 45px;
 }
@@ -442,28 +1068,34 @@ body {
   pointer-events: none;
 }
 
-/* Green Pulse Effect */
+/* Green Pulse Effect. an animated box-shadow would redraw the page in every frame, with all markers on it */
 @keyframes dot-pulse {
-  0% {
-    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.7);
-  }
-
   70% {
-    box-shadow: 0 0 0 6px rgba(74, 222, 128, 0);
+    transform: scale(3);
+    opacity: 0;
   }
 
   100% {
-    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0);
+    opacity: 0;
   }
 }
 
 .ai-ready-dot {
+  position: relative;
   width: 8px;
   height: 8px;
   background-color: #4ade80;
   border-radius: 50%;
-  animation: dot-pulse 2s infinite;
   display: inline-block;
+}
+
+.ai-ready-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: rgba(74, 222, 128, 0.7);
+  animation: dot-pulse 2s infinite;
 }
 
 /* --- WORD OF THE DAY --- */

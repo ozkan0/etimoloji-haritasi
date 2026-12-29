@@ -1,71 +1,47 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Word } from '../../types/types';
+import { SpeakerWaveIcon } from '@heroicons/react/24/outline';
+import { Word, WordFilters } from '../../types/types';
+import TdkMeanings from './TdkMeanings';
+import LangIcon from '../ui/LangIcon';
 import SubmissionModal from '../ui/SubmissionModal';
 import Toast from '../ui/Toast';
 import { trackEvent } from '../../lib/analytics';
-import { getWordMeaning, getAiEtymology, TdkMeaning } from '../../lib/api';
-
-interface LiveTdkData {
-  meanings: TdkMeaning[];
-  example?: string | null;
-}
+import { ApiError, getWordMeaning, getAiEtymology, TdkEntry } from '../../lib/api';
+import { GEMINI_MODEL } from '../../lib/constants';
+import { LanguageIndex } from '../../lib/mapWords';
+import { readStorage, writeStorage } from '../../lib/storage';
+import { splitSources } from '../../utils/cleanText';
 
 interface RightDetailPanelProps {
   word: Word | null;
-  isOpen: boolean;
+  languageIndex: LanguageIndex;
+  journeyLanguages: string[] | null;
+  onShowJourney: () => void;
   onClose: () => void;
-  onFilterTrigger: (type: 'language' | 'period', value: string) => void;
-  activeFilterLanguage: string;
-  activeFilterPeriod: string;
+  isOpen: boolean;
+  onFilterToggle: (type: 'language' | 'period', value: string) => void;
+  filters: WordFilters;
   zIndex?: number;
 }
-
-const FLAG_CODES: Record<string, string> = {
-  'Fransızca': 'fr', 'Türkçe': 'tr', 'Farsça': 'ir', 'İtalyanca': 'it', 'İngilizce': 'gb',
-  'Arapça': 'sa', 'Almanca': 'de', 'Yunanca': 'gr', 'Hırvatça': 'hr', 'Çekçe': 'cz',
-  'Japonca': 'jp', 'İspanyolca': 'es', 'Rusça': 'ru', 'Bulgarca': 'bg', 'Macarca': 'hu',
-  'Moğolca': 'mn', 'Sogdca': 'ir', 'Rumca': 'gr', 'Sırpça': 'rs', 'Latince': 'va',
-  'Azerbaycan Türkçesi': 'az', 'Ermenice': 'am', 'İbranice': 'il', 'Portekizce': 'pt',
-  'Çince': 'cn',
-};
 
 const cancelSpeech = () => {
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
 };
 
-const chipColor = (lang: string) => {
-  let h = 0;
-  for (const ch of lang) h = (h * 31 + ch.charCodeAt(0)) % 360;
-  return `hsl(${h}, 45%, 42%)`;
-};
-
-const LangIcon = ({ lang }: { lang: string }) => {
-  const code = FLAG_CODES[lang];
-  if (code) {
-    return <img src={`https://flagcdn.com/w40/${code}.png`} alt={lang} style={{ width: '20px', height: '15px', borderRadius: '2px', objectFit: 'cover' }} />;
-  }
-  return (
-    <span aria-hidden style={{
-      width: '18px', height: '18px', borderRadius: '50%', backgroundColor: chipColor(lang),
-      color: 'white', fontSize: '0.65rem', fontWeight: 800, display: 'inline-flex',
-      alignItems: 'center', justifyContent: 'center', flexShrink: 0, lineHeight: 1,
-    }}>
-      {lang.charAt(0).toLocaleUpperCase('tr-TR')}
-    </span>
-  );
-};
-
 const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
   word,
-  isOpen,
+  languageIndex,
+  journeyLanguages,
+  onShowJourney,
   onClose,
-  onFilterTrigger,
-  activeFilterLanguage,
-  activeFilterPeriod,
+  isOpen,
+  onFilterToggle,
+  filters,
   zIndex = 1003
 }) => {
-  const [liveData, setLiveData] = useState<LiveTdkData | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  // null when tdk could not be reached
+  const [tdkEntries, setTdkEntries] = useState<TdkEntry[] | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
   const [hoveredBtn, setHoveredBtn] = useState<string | null>(null);
   const [wordInHeader, setWordInHeader] = useState(false);
@@ -84,64 +60,39 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
   const [isReported, setIsReported] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const clearToast = useCallback(() => setToastMsg(null), []);
-  const lastLoadedWordKeyRef = useRef<string | null>(null);
+  const wordId = word?.id;
+  const wordText = word?.word;
+  const wordLanguage = word?.originLanguage;
+  const shownWordIdRef = useRef(wordId);
 
   useEffect(() => {
+    shownWordIdRef.current = wordId;
+    if (wordId === undefined || wordText === undefined) return;
+
     let isMounted = true;
-    const controller = new AbortController();
 
-    if (!word) {
-      lastLoadedWordKeyRef.current = null;
-      return () => {
-        isMounted = false;
-        controller.abort();
-        cancelSpeech();
-      };
-    }
-
-    const stableWordKey = `${word.id}-${word.word.toLocaleLowerCase('tr-TR')}`;
-    if (lastLoadedWordKeyRef.current === stableWordKey) {
-      return () => {
-        isMounted = false;
-        controller.abort();
-        cancelSpeech();
-      };
-    }
-    lastLoadedWordKeyRef.current = stableWordKey;
-
-    trackEvent('word_view', { word: word.word, id: word.id, lang: word.originLanguage });
+    trackEvent('word_view', { word: wordText, id: wordId, lang: wordLanguage });
     setIsLoading(true);
-    setLiveData(null);
+    setTdkEntries(null);
     setIsReported(false);
     setAiDetails(null);
     setAiError(null);
     setIsAiLoading(false);
 
-    getWordMeaning(word.word)
-      .then((data) => {
-        if (isMounted) {
-          setLiveData({
-            meanings: data.meanings || [],
-            example: data.example
-          });
-        }
+    getWordMeaning(wordText)
+      .then(({ entries }) => {
+        if (isMounted) setTdkEntries(entries);
       })
-      .catch((err) => {
-        if (isMounted) {
-          console.error(err);
-          setLiveData({ meanings: [{ text: 'Bağlantı hatası.' }], example: null });
-        }
-      })
+      .catch((err) => console.error('TDK error:', err))
       .finally(() => {
         if (isMounted) setIsLoading(false);
       });
 
     return () => {
       isMounted = false;
-      controller.abort();
       cancelSpeech();
     };
-  }, [word?.id, word?.word, word?.originLanguage]);
+  }, [wordId, wordText, wordLanguage]);
 
   // dynamic header title
   useEffect(() => {
@@ -156,39 +107,45 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, [word?.id, word?.word]);
+  }, [wordId, wordText]);
 
   useEffect(() => {
-    try { if (!localStorage.getItem('etim_filter_hint_seen')) setShowFilterHint(true); } catch {}
+    if (!readStorage('etim_filter_hint_seen')) setShowFilterHint(true);
   }, []);
 
   const dismissFilterHint = () => {
     setShowFilterHint(false);
-    try { localStorage.setItem('etim_filter_hint_seen', '1'); } catch {}
+    writeStorage('etim_filter_hint_seen', '1');
   };
 
   const handleSpeak = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!word || !('speechSynthesis' in window)) return;
+    cancelSpeech();
     const utterance = new SpeechSynthesisUtterance(word.word);
     utterance.lang = 'tr-TR';
     utterance.onstart = () => setIsPlaying(true);
     utterance.onend = () => setIsPlaying(false);
+    // browsers report a cancelled utterance here, not in onend
+    utterance.onerror = () => setIsPlaying(false);
     window.speechSynthesis.speak(utterance);
   };
 
   const handleFetchAiDetails = async () => {
     if (!word) return;
+    // the visitor may open another word before the answer arrives
+    const isStillShown = () => shownWordIdRef.current === word.id;
     setAiError(null);
     setIsAiLoading(true);
     try {
       const data = await getAiEtymology(word.word);
+      if (!isStillShown()) return;
       setAiDetails(data.details || "Analiz yapılamadı.");
       trackEvent('ai_details_view', { word: word.word, id: word.id });
     } catch (error) {
-      setAiError(error instanceof Error && error.message ? error.message : "Bağlantı hatası. Lütfen tekrar deneyin.");
+      if (isStillShown()) setAiError(error instanceof ApiError ? error.message : "Bağlantı hatası. Lütfen tekrar deneyin.");
     } finally {
-      setIsAiLoading(false);
+      if (isStillShown()) setIsAiLoading(false);
     }
   };
 
@@ -196,17 +153,12 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
   const handleOpenReport = () => { setModalType('report'); setIsModalOpen(true); };
   const handleSuccess = () => { if (modalType === 'report') setIsReported(true); setToastMsg('Bildiriminiz başarıyla gönderildi, teşekkürler!'); };
 
-  const handleBadgeClick = (type: 'language' | 'period', value: string) => {
-    if (type === 'language') {
-      if (activeFilterLanguage === value) onFilterTrigger('language', 'Tüm Diller');
-      else onFilterTrigger('language', value);
-    } else {
-      if (activeFilterPeriod === value) onFilterTrigger('period', 'Tüm Dönemler');
-      else onFilterTrigger('period', value);
-    }
-  };
-
   if (!word) return null;
+
+  const isDisputed = String(word.isControversial).toLowerCase() === 'true';
+  // the column is false for every word, but many texts say 'ancak bu kesin değildir'
+  const isUncertain = word.etymology_text?.includes('kesin değildir');
+  const sources = splitSources(word.source);
 
   // --- STYLES ---
   const detailPanelBodyBg = 'var(--detailspanel-bg)';
@@ -260,7 +212,7 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
     minHeight: '34px'
   };
   const getBadgeStyle = (type: 'language' | 'period', value: string): React.CSSProperties => {
-    const isActive = type === 'language' ? (activeFilterLanguage === value) : (activeFilterPeriod === value);
+    const isActive = type === 'language' ? (filters.mode === 'origin' && filters.language === value) : (filters.period === value);
     return {
       ...filterBadgeBaseStyle,
       border: isActive ? '1px solid #f0b77a' : '1px solid var(--badge-border)',
@@ -310,6 +262,7 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
           <h2 key={wordInHeader ? 'word' : 'default'} className="detail-header-title" style={{ margin: 0, fontSize: 'calc(1.05rem + 4px)', fontWeight: 600 }}>{wordInHeader && word ? word.word : 'Detay Paneli'}</h2>
         </div>
+        <button onClick={onClose} className="icon-close-button" aria-label="Kelimeyi kapat" title="Kelimeyi kapat">&times;</button>
       </div>
 
       {word && (
@@ -318,28 +271,45 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '15px', marginBottom: '16px' }}>
                 <h1 ref={titleRef} style={{ margin: 0, fontSize: '2.35rem', fontWeight: 800, letterSpacing: '-0.8px', lineHeight: 1.05 }}>{word.word}</h1>
-                <button onClick={handleSpeak} title="Sesli Dinle" style={{
+                <button onClick={handleSpeak} title="Sesli Dinle" aria-label="Sesli dinle" aria-pressed={isPlaying} style={{
                   background: isPlaying ? 'var(--detailspanel-header-bg)' : 'var(--sidebar-item-hover-bg)',
                   border: '1px solid var(--sidebar-border-color)', borderRadius: '50%', width: '40px', height: '40px',
                   cursor: 'pointer', color: isPlaying ? 'white' : 'var(--sidebar-text-primary)',
-                  fontSize: '1.2rem', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.2s'
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.2s'
                 }}>
-                  {isPlaying ? '🔊' : '🔈'}
+                  <SpeakerWaveIcon width={20} height={20} aria-hidden />
                 </button>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                <span className="shiny-effect" style={getBadgeStyle('language', word.ultimateOriginLanguage || word.originLanguage)} title="Köken Dil" onClick={() => handleBadgeClick('language', word.ultimateOriginLanguage || word.originLanguage)}>
+                <span className="shiny-effect" style={getBadgeStyle('language', word.ultimateOriginLanguage || word.originLanguage)} title="Köken Dil" onClick={() => onFilterToggle('language', word.ultimateOriginLanguage || word.originLanguage)}>
                   <LangIcon lang={word.ultimateOriginLanguage || word.originLanguage} />
                   <span style={{ color: 'inherit' }}>{word.ultimateOriginLanguage || word.originLanguage}</span>
                 </span>
 
 
 
-                <span className="shiny-effect" style={getBadgeStyle('period', word.period)} title="Girdiği Dönem" onClick={() => handleBadgeClick('period', word.period)}>
+                <span className="shiny-effect" style={getBadgeStyle('period', word.period)} title="Girdiği Dönem" onClick={() => onFilterToggle('period', word.period)}>
                   {word.period}
                 </span>
                 {word.date && <span style={{ ...badgeStyle, fontSize: '0.8rem', opacity: 0.9, cursor: 'default' }} title="İlk Tespit Tarihi">{word.date}</span>}
               </div>
+
+              {journeyLanguages && (
+                <button
+                  type="button"
+                  className="journey-strip"
+                  onClick={onShowJourney}
+                  title="Yolculuğu haritada göster"
+                  aria-label={`Yolculuğu haritada göster: ${journeyLanguages.join(', ')}`}
+                >
+                  {journeyLanguages.map((language, idx) => (
+                    <span key={language + idx} className="journey-strip-stop">
+                      {idx > 0 && <span className="journey-strip-arrow" aria-hidden>→</span>}
+                      {language}
+                    </span>
+                  ))}
+                </button>
+              )}
 
               {showFilterHint && (
                 <div style={{
@@ -376,44 +346,12 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
                 </a>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {(isLoading || !liveData) ? (
+                {isLoading ? (
                   <p style={textStyle}><span style={{ opacity: 0.6, fontStyle: 'italic' }}>Yükleniyor...</span></p>
+                ) : tdkEntries ? (
+                  <TdkMeanings entries={tdkEntries} word={word} languageIndex={languageIndex} />
                 ) : (
-                  liveData.meanings?.map((m, idx) => (
-                    <div key={idx} style={{ backgroundColor: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '10px', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      {liveData.meanings.length > 1 && <span style={{ fontWeight: 700, fontSize: '0.75rem', color: 'var(--sidebar-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Anlam {idx + 1}</span>}
-                      {m.type && (
-                        <span
-                          title={m.type}
-                          style={{
-                            fontFamily: 'var(--font-albert-sans), sans-serif',
-                            fontWeight: 700,
-                            fontSize: '0.72rem',
-                            backgroundColor: 'rgba(255,255,255,0.1)',
-                            color: 'var(--orange-accent)',
-                            padding: '2px 6px',
-                            borderRadius: '4px',
-                            whiteSpace: 'nowrap',
-                            textOverflow: 'ellipsis',
-                            overflow: 'hidden',
-                            maxWidth: '140px',
-                            lineHeight: 1.2,
-                            width: 'fit-content'
-                          }}
-                        >
-                          {m.type}
-                        </span>
-                      )}
-                      <p style={{ ...textStyle, margin: 0, fontFamily: 'var(--font-albert-sans), sans-serif', color: 'var(--sidebar-text-primary)' }}>
-                        {m.text}
-                      </p>
-                    </div>
-                  ))
-                )}
-                {!isLoading && liveData?.example && (
-                  <p style={{ ...textStyle, fontStyle: 'italic', color: 'var(--sidebar-text-secondary)', margin: '2px 4px 0' }}>
-                    “{liveData.example}”
-                  </p>
+                  <p style={textStyle}>TDK sözlüğüne ulaşılamadı.</p>
                 )}
               </div>
             </div>
@@ -431,7 +369,7 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
                 </div>
                 {(word.immediateSourceLanguage && word.immediateSourceLanguage !== 'Unknown' && word.immediateSourceLanguage !== (word.ultimateOriginLanguage || word.originLanguage)) && (
                   <>
-                    <hr style={{ border: 'none', borderBottom: '1px solid rgba(255,255,255,0.05)', margin: 0 }} />
+                    <hr style={{ border: 'none', borderBottom: '1px solid var(--divider)', margin: 0 }} />
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span style={{ fontSize: '0.85rem', color: 'var(--sidebar-text-secondary)', fontWeight: 600 }}>Geçiş Dili:</span>
                       <span style={{ fontSize: '0.95rem', fontWeight: 700, ...getGlowStyle(word.immediateSourceLanguage) }}>{word.immediateSourceLanguage}</span>
@@ -439,13 +377,13 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
                   </>
                 )}
 
-                {(word.isControversial !== undefined && word.isControversial !== null && word.isControversial !== '') && (
+                {(isDisputed || isUncertain) && (
                   <>
-                    <hr style={{ border: 'none', borderBottom: '1px solid rgba(255,255,255,0.05)', margin: 0 }} />
+                    <hr style={{ border: 'none', borderBottom: '1px solid var(--divider)', margin: 0 }} />
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '0.85rem', color: 'var(--sidebar-text-secondary)', fontWeight: 600 }}>Tartışmalı:</span>
-                      <span style={{ fontSize: '0.95rem', fontWeight: 700, color: String(word.isControversial).toLowerCase() === 'true' ? 'var(--controversial-text)' : 'inherit' }}>
-                        {String(word.isControversial).toLowerCase() === 'true' ? 'Evet' : 'Hayır'}
+                      <span style={{ fontSize: '0.85rem', color: 'var(--sidebar-text-secondary)', fontWeight: 600 }}>Kesinlik:</span>
+                      <span style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--controversial-text)' }}>
+                        {isDisputed ? 'Tartışmalı' : 'Kesin değil'}
                       </span>
                     </div>
                   </>
@@ -453,7 +391,7 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
 
                 {word.originSourceType && (
                   <>
-                    <hr style={{ border: 'none', borderBottom: '1px solid rgba(255,255,255,0.05)', margin: 0 }} />
+                    <hr style={{ border: 'none', borderBottom: '1px solid var(--divider)', margin: 0 }} />
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span style={{ fontSize: '0.85rem', color: 'var(--sidebar-text-secondary)', fontWeight: 600 }}>Köken Türü:</span>
                       <span style={{ fontSize: '0.95rem', fontWeight: 700 }}>{word.originSourceType}</span>
@@ -463,10 +401,10 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
 
                 {word.formula && (
                   <>
-                    <hr style={{ border: 'none', borderBottom: '1px solid rgba(255,255,255,0.05)', margin: 0 }} />
+                    <hr style={{ border: 'none', borderBottom: '1px solid var(--divider)', margin: 0 }} />
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                       <span style={{ fontSize: '0.85rem', color: 'var(--sidebar-text-secondary)', fontWeight: 600 }}>Formül:</span>
-                      <span style={{ fontSize: '0.9rem', fontFamily: 'monospace', color: 'var(--sidebar-text-primary)', backgroundColor: 'rgba(0,0,0,0.2)', padding: '6px 8px', borderRadius: '6px', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                      <span style={{ fontSize: '0.9rem', fontFamily: 'monospace', color: 'var(--sidebar-text-primary)', backgroundColor: 'var(--card-bg)', padding: '6px 8px', borderRadius: '6px', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
                         {word.formula}
                       </span>
                     </div>
@@ -475,7 +413,7 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
 
                 {word.etymology_text && (
                   <>
-                    <hr style={{ border: 'none', borderBottom: '1px solid rgba(255,255,255,0.05)', margin: 0 }} />
+                    <hr style={{ border: 'none', borderBottom: '1px solid var(--divider)', margin: 0 }} />
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                       <span style={{ fontSize: '1rem', color: 'var(--etymology-text)', lineHeight: '1.5', fontWeight: 700, opacity: 0.85 }}>{word.etymology_text}</span>
                     </div>
@@ -484,7 +422,7 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
 
                 {word.extraInfo && (
                   <>
-                    <hr style={{ border: 'none', borderBottom: '1px solid rgba(255,255,255,0.05)', margin: 0 }} />
+                    <hr style={{ border: 'none', borderBottom: '1px solid var(--divider)', margin: 0 }} />
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                       <span style={{ fontSize: '0.85rem', color: 'var(--sidebar-text-secondary)', fontWeight: 600 }}>Ek Bilgi:</span>
                       <span style={{ fontSize: '0.95rem', color: 'var(--sidebar-text-primary)', lineHeight: '1.5' }}>{word.extraInfo}</span>
@@ -494,10 +432,12 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
 
                 {word.source && (
                   <>
-                    <hr style={{ border: 'none', borderBottom: '1px solid rgba(255,255,255,0.05)', margin: 0 }} />
+                    <hr style={{ border: 'none', borderBottom: '1px solid var(--divider)', margin: 0 }} />
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <span style={{ fontSize: '0.85rem', color: 'var(--sidebar-text-secondary)', fontWeight: 600 }}>En Eski Kaynak:</span>
-                      <span style={{ fontSize: '0.9rem', color: 'var(--sidebar-text-secondary)', fontStyle: 'italic', lineHeight: '1.4' }}>{word.source}</span>
+                      <span style={{ fontSize: '0.85rem', color: 'var(--sidebar-text-secondary)', fontWeight: 600 }}>En Eski {sources.length > 1 ? 'Kaynaklar' : 'Kaynak'}:</span>
+                      {sources.map((source, idx) => (
+                        <span key={idx} style={{ fontSize: '0.9rem', color: 'var(--sidebar-text-secondary)', fontStyle: 'italic', lineHeight: '1.4' }}>{source}</span>
+                      ))}
                     </div>
                   </>
                 )}
@@ -528,7 +468,7 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
                       <div className="ai-ready-dot" style={{ width: '6px', height: '6px' }}></div>
                       Detaylı Köken Analizi
                     </button>
-                    <span style={{ fontStyle: 'italic', fontSize: '0.72rem', color: 'var(--sidebar-text-secondary)', opacity: 0.7 }}>*gemini-2.5-flash</span>
+                    <span style={{ fontStyle: 'italic', fontSize: '0.72rem', color: 'var(--sidebar-text-secondary)', opacity: 0.7 }}>*{GEMINI_MODEL}</span>
                   </div>
                 )}
 
@@ -604,4 +544,4 @@ const RightDetailPanel: React.FC<RightDetailPanelProps> = ({
   );
 };
 
-export default RightDetailPanel;
+export default React.memo(RightDetailPanel);

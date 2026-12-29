@@ -1,6 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { supabaseAdmin as supabase } from '../../lib/supabaseAdmin';
-import crypto from 'crypto';
+import { anonymousSessionId } from '../../lib/session';
+
+const MAX_BODY_BYTES = 8192;
 
 export const config = {
   api: {
@@ -10,8 +12,12 @@ export const config = {
 
 async function readJsonBody(req: NextApiRequest): Promise<Record<string, unknown> | null> {
   const chunks: Uint8Array[] = [];
+  let size = 0;
   for await (const chunk of req) {
-    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+    const bytes = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+    size += bytes.length;
+    if (size > MAX_BODY_BYTES) return null;
+    chunks.push(bytes);
   }
 
   if (chunks.length === 0) {
@@ -54,13 +60,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const safeUserAgent = typeof userAgent === 'string' ? userAgent.slice(0, 256) : '';
 
-  const forwarded = req.headers['x-forwarded-for'];
-  const ip = typeof forwarded === 'string' ? forwarded.split(/, /)[0] : req.socket.remoteAddress || 'unknown';
-
-  const today = new Date().toISOString().split('T')[0];
-  const secureSalt = process.env.NEXT_PUBLIC_SUPABASE_URL || 'salt';
-  const sessionId = crypto.createHash('sha256').update(`${ip}-${safeUserAgent}-${today}-${secureSalt}`).digest('hex').substring(0, 16);
-
   try {
     const { error } = await supabase
       .from('analytics_events')
@@ -68,7 +67,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         {
           event_type: eventType,
           event_data: safeEventData,
-          session_id: sessionId,
+          session_id: anonymousSessionId(req, safeUserAgent),
           user_agent: safeUserAgent,
         },
       ]);

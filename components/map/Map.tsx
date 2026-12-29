@@ -1,20 +1,28 @@
 import React, { useEffect, useMemo } from 'react';
 import { MapContainer, TileLayer, Marker, useMap, ZoomControl } from 'react-leaflet';
 import L, { LatLngBoundsExpression } from 'leaflet';
-import { WordOnMap } from '../../types/types';
+import JourneyLayer from './JourneyLayer';
+import RegionLayer from './RegionLayer';
+import { MapTarget, WordFilters, WordOnMap } from '../../types/types';
+import type { JourneyStop } from '../../lib/journey';
+import type { LanguageIndex } from '../../lib/mapWords';
 import { useTheme } from '../../context/ThemeContext';
 import { MAP_CONFIG } from '../../lib/constants';
+import { escapeHtml } from '../../utils/escapeHtml';
 
 const MapZoomHandler = () => {
   const map = useMap();
   useEffect(() => {
     const container = map.getContainer();
+    let currentClass = '';
+    // fires on every frame while the map flies, so the class only changes when the level does
     const updateZoomClasses = () => {
       const zoom = map.getZoom();
-      container.classList.remove('map-zoom-low', 'map-zoom-mid', 'map-zoom-high');
-      if (zoom >= 6) container.classList.add('map-zoom-high');
-      else if (zoom >= 5) container.classList.add('map-zoom-mid');
-      else container.classList.add('map-zoom-low');
+      const nextClass = zoom >= 6 ? 'map-zoom-high' : zoom >= 5 ? 'map-zoom-mid' : 'map-zoom-low';
+      if (nextClass === currentClass) return;
+      if (currentClass) container.classList.remove(currentClass);
+      container.classList.add(nextClass);
+      currentClass = nextClass;
     };
     updateZoomClasses();
     map.on('zoom', updateZoomClasses);
@@ -23,19 +31,38 @@ const MapZoomHandler = () => {
   return null;
 };
 
-const FlyToMarker = ({ target }: { target: [number, number] | null }) => {
+const FLIGHT = { duration: 1.5, easeLinearity: 0.25 };
+
+// a single point is zoomed in on, several points are fitted into the space the panels leave free
+const FlyToTarget = ({ target }: { target: MapTarget | null }) => {
   const map = useMap();
-  React.useEffect(() => {
-    if (target) {
-      const targetZoom = map.getZoom() < 7 ? 7 : map.getZoom();
-      map.flyTo(target, targetZoom, { duration: 1.5, easeLinearity: 0.25 });
+  useEffect(() => {
+    const isJourney = target !== null && target.points.length > 1;
+    // a journey from peru or japan needs more room than the map normally gives
+    map.setMaxBounds(isJourney ? undefined : MAP_CONFIG.BOUNDS);
+    // the whole world is 1024 px wide at that level, bigger screens would show it twice
+    map.setMinZoom(isJourney && map.getSize().x <= 1024 ? MAP_CONFIG.JOURNEY_MIN_ZOOM : MAP_CONFIG.MIN_ZOOM);
+    if (!target) return;
+    // a journey starts drawing itself once this class is gone
+    const container = map.getContainer();
+    const land = () => container.classList.remove('map-flying');
+    container.classList.add('map-flying');
+    map.once('moveend', land);
+
+    if (isJourney) {
+      const { top, right, bottom, left } = target.padding;
+      map.flyToBounds(target.points, { ...FLIGHT, paddingTopLeft: [left, top], paddingBottomRight: [right, bottom] });
+    } else {
+      map.flyTo(target.points[0], MAP_CONFIG.MAX_ZOOM, FLIGHT);
     }
+
+    return () => {
+      map.off('moveend', land);
+      land();
+    };
   }, [target, map]);
   return null;
 };
-
-const escapeHtml = (text: string) =>
-  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 const createWordIcon = (wordText: string, isSelected: boolean) => {
   const activeClass = isSelected ? 'active' : '';
@@ -70,26 +97,37 @@ WordMarker.displayName = 'WordMarker';
 
 interface MapProps {
   wordsOnMap: WordOnMap[];
-  mapFlyToTarget: [number, number] | null;
+  journeyStops: JourneyStop[] | null;
+  journeyYear?: string | number;
+  target: MapTarget | null;
+  showRegions: boolean;
+  filters: WordFilters;
+  maxYear: number;
+  languageIndex: LanguageIndex;
   onMarkerClick: (word: WordOnMap) => void;
   selectedWordKey: string | null;
 }
 
 const Map: React.FC<MapProps> = ({
   wordsOnMap,
-  mapFlyToTarget,
+  journeyStops,
+  journeyYear,
+  target,
+  showRegions,
+  filters,
+  maxYear,
+  languageIndex,
   onMarkerClick,
   selectedWordKey
 }) => {
   const { theme } = useTheme();
   const mapBounds: LatLngBoundsExpression = MAP_CONFIG.BOUNDS;
   const jawgToken = process.env.NEXT_PUBLIC_JAWG_TOKEN || '';
-  const lightMapUrl = MAP_CONFIG.TILES.LIGHT;
-  const darkMapUrl = jawgToken ? MAP_CONFIG.TILES.DARK(jawgToken) : MAP_CONFIG.TILES.DARK_FALLBACK;
-  const usingJawg = theme !== 'light' && Boolean(jawgToken);
-  const tileAttribution = usingJawg
+  const lightMapUrl = jawgToken ? MAP_CONFIG.TILES.LIGHT(jawgToken) : MAP_CONFIG.TILES.FALLBACK;
+  const darkMapUrl = jawgToken ? MAP_CONFIG.TILES.DARK(jawgToken) : MAP_CONFIG.TILES.FALLBACK;
+  const tileAttribution = jawgToken
     ? '&copy; <a href="https://www.jawg.io">Jawg</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-    : '&copy; <a href="https://carto.com/attributions">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+    : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
   return (
     <MapContainer
@@ -110,7 +148,11 @@ const Map: React.FC<MapProps> = ({
         url={theme === 'light' ? lightMapUrl : darkMapUrl}
       />
 
-      <FlyToMarker target={mapFlyToTarget} />
+      <FlyToTarget target={target} />
+
+      {showRegions && <RegionLayer filters={filters} maxYear={maxYear} languageIndex={languageIndex} />}
+
+      {journeyStops && <JourneyLayer key={selectedWordKey} stops={journeyStops} year={journeyYear} />}
 
       {wordsOnMap.map((word) => {
         if (isNaN(word.coordinates[0]) || isNaN(word.coordinates[1])) return null;

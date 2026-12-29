@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 
 interface AboutPanelProps {
   isVisible: boolean;
@@ -14,6 +14,8 @@ const AboutPanel: React.FC<AboutPanelProps> = ({ isVisible, onClose }) => {
       setShouldRender(true);
     }
   }, [isVisible]);
+
+  useEscapeKey(isVisible, onClose);
 
   const handleAnimationEnd = () => {
     if (!isVisible) {
@@ -42,7 +44,7 @@ const AboutPanel: React.FC<AboutPanelProps> = ({ isVisible, onClose }) => {
   const panelStyle: React.CSSProperties = {
     width: '850px',
     maxWidth: '95vw',
-    height: 'auto',
+    maxHeight: '90dvh',
 
     position: 'relative',
     backgroundColor: 'var(--sidebar-main-bg)',
@@ -62,14 +64,15 @@ const AboutPanel: React.FC<AboutPanelProps> = ({ isVisible, onClose }) => {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: '20px 40px',
+    flexShrink: 0,
+    padding: '20px clamp(20px, 5vw, 40px)',
     borderBottom: '1px solid var(--sidebar-border-color)',
     backgroundColor: 'var(--sidebar-header-bg)',
     color: 'white'
   };
 
   const bodyStyle: React.CSSProperties = {
-    padding: '40px',
+    padding: 'clamp(20px, 5vw, 40px)',
     overflowY: 'auto',
     fontSize: '1.1rem',
     lineHeight: '1.6',
@@ -123,18 +126,18 @@ const AboutPanel: React.FC<AboutPanelProps> = ({ isVisible, onClose }) => {
           <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
             <h2 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 800 }}>Site Hakkında</h2>
           </div>
-          <button onClick={onClose} className="icon-close-button">&times;</button>
+          <button onClick={onClose} className="icon-close-button" aria-label="Kapat">&times;</button>
         </div>
 
         <div style={bodyStyle}>
 
           <div>
             <p style={{ margin: 0, fontSize: '1.1rem', color: 'var(--sidebar-text-primary)' }}>
-              Türkçe kelimelerin kökenlerini coğrafi ve tarihsel bir bağlamda keşfetmenizi sağlayan, açık kaynaklı modern bir veri görselleştirme projesidir. TDK ve diğer etimoloji kaynaklarından derlenen verilerle Türkçe&apos;nin zenginliğini ve kelimelerinin yolculuğunu farklı bir yaklaşımla interaktif harita üzerinden öğrenilmesini amaçlar.
+              Türkçe kelimelerin kökenlerini coğrafi ve tarihsel bir bağlamda keşfetmenizi sağlayan, açık kaynaklı modern bir veri görselleştirme projesidir. TDK ve diğer etimoloji kaynaklarından derlenen verilerle Türkçenin zenginliğinin ve kelimelerinin yolculuğunun farklı bir yaklaşımla, interaktif bir harita üzerinden öğrenilmesini amaçlar.
             </p>
           </div>
 
-          <div style={{ height: '1px', backgroundColor: 'var(--sidebar-border-color)', width: '100%' }}></div>
+          <div style={{ height: '1px', flexShrink: 0, backgroundColor: 'var(--sidebar-border-color)', width: '100%' }}></div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '20px' }}>
 

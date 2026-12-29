@@ -7,9 +7,9 @@ import { albertSans } from '../styles/fonts';
 function MyApp({ Component, pageProps }: AppProps) {
   return (
     <ThemeProvider>
-      <main className={`${albertSans.className} ${albertSans.variable}`}>
+      <div className={`${albertSans.className} ${albertSans.variable}`}>
         <Component {...pageProps} />
-      </main>
+      </div>
     </ThemeProvider>
   );
 }

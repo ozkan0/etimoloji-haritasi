@@ -1,7 +1,10 @@
 import { supabase } from '../lib/supabaseClient';
-import { normalizePeriodLabel } from '../lib/constants';
-import { Word } from '../types/types';
-import { normalizeTurkish } from '../utils/normalizeTurkish';
+import { ALL_LANGUAGES, normalizePeriodLabel, PERIOD_NAMES } from '../lib/constants';
+import { OTTOMAN_END, OTTOMAN_START, periodOf } from '../lib/periods';
+import { LanguageMode, Word, WordList } from '../types/types';
+import { cleanText } from '../utils/cleanText';
+import { escapeLike } from '../utils/escapeLike';
+import { searchPattern } from '../utils/searchPattern';
 
 interface WordsDbRow {
     id: number;
@@ -55,14 +58,6 @@ interface WordsDbRow {
     extraInfo?: string | null;
 }
 
-function getCalculatedPeriod(dateValue: number | undefined): string {
-    if (typeof dateValue === 'number') {
-        if (dateValue < 1300) return 'Osmanlı Öncesi';
-        if (dateValue <= 1928) return 'Osmanlı';
-    }
-    return 'Cumhuriyet';
-}
-
 function processWordRecord(w: WordsDbRow): Word {
     let rawDateSortable: number | undefined = (w.oldest_dateSortable !== null && w.oldest_dateSortable !== undefined) 
         ? w.oldest_dateSortable 
@@ -83,7 +78,7 @@ function processWordRecord(w: WordsDbRow): Word {
         rawDateSortable = parseYear(w.oldestDate) ?? parseYear(w.date);
     }
 
-    const calculatedPeriod = normalizePeriodLabel(w.period || getCalculatedPeriod(rawDateSortable));
+    const calculatedPeriod = normalizePeriodLabel(w.period || periodOf(rawDateSortable));
 
     let oldestHistoryObj = w.oldestHistory;
     if (!oldestHistoryObj && (w.oldest_dateSortable != null || w.oldestDate != null)) {
@@ -108,25 +103,33 @@ function processWordRecord(w: WordsDbRow): Word {
         };
     }
 
+    const etymology = w.etymology || w.etymology_text;
+
     return {
         id: w.id,
         word: w.word,
         originLanguage: w.originLanguage || w.ultimateOriginLanguage || 'Bilinmiyor',
         immediateSourceLanguage: w.immediateLanguage || w.immediateSourceLanguage || undefined,
         ultimateOriginLanguage: w.ultimateOriginLanguage || undefined,
-        etymology_text: w.etymology || w.etymology_text || undefined,
+        // undefined means not loaded yet, lists leave the text out
+        etymology_text: etymology ? cleanText(etymology) : 'etymology' in w ? '' : undefined,
         period: calculatedPeriod,
         source: w.oldestSource || w.source_book || w.oldestHistory?.source?.book || w.source || 'TDK',
         date: rawDateSortable || w.oldestDate || w.oldest_date || w.date || undefined,
         oldestHistory: oldestHistoryObj || undefined,
-        formula: w.formula || undefined,
+        formula: w.formula ? cleanText(w.formula) : undefined,
         originSourceType: w.originSourceType || undefined,
         isControversial: w.isControversial ?? undefined,
-        extraInfo: w.extraInfo || undefined
+        extraInfo: w.extraInfo ? cleanText(w.extraInfo) : undefined
     };
 }
 
 const LIST_COLUMNS = 'id, word, originLanguage, immediateLanguage, oldestDate, oldestSource';
+
+// postgrest caps responses at 1000 rows
+const PAGE_SIZE = 1000;
+
+const SEARCH_PAGE_SIZE = 200;
 
 export const wordService = {
     getWordCount: async (): Promise<number> => {
@@ -142,11 +145,10 @@ export const wordService = {
     },
 
     fetchShuffledWords: async (seed: string, offset: number, n: number): Promise<Word[]> => {
-        // postgrest caps responses at 1000 rows, so bigger pages go out as parallel sub-pages
-        const CHUNK = 1000;
+        // bigger requests go out as parallel sub-pages
         const chunks: { off: number; size: number }[] = [];
-        for (let i = 0; i < n; i += CHUNK) {
-            chunks.push({ off: offset + i, size: Math.min(CHUNK, n - i) });
+        for (let i = 0; i < n; i += PAGE_SIZE) {
+            chunks.push({ off: offset + i, size: Math.min(PAGE_SIZE, n - i) });
         }
 
         const results = await Promise.all(
@@ -159,38 +161,36 @@ export const wordService = {
 
         const rows: WordsDbRow[] = [];
         for (const r of results) {
-            if (r.error) {
-                console.error(`Supabase error in fetchShuffledWords: ${r.error.message}`);
-                return [];
-            }
+            if (r.error) throw new Error(`Supabase error in fetchShuffledWords: ${r.error.message}`);
             rows.push(...((r.data || []) as WordsDbRow[]));
         }
         return rows.map((w) => processWordRecord(w));
     },
 
-    searchWords: async (query: string): Promise<Word[]> => {
-        const trimmedQuery = query?.trim();
-        if (!trimmedQuery) return [];
+    // reads the word column itself: word_search and the search_words_ranked function on top of it
+    // only find words whose word_search was filled in, and an import can leave that column empty
+    searchWords: async (query: string): Promise<WordList> => {
+        const pattern = searchPattern(query);
+        if (!pattern) return { words: [], total: 0 };
 
-        const normalized = normalizeTurkish(trimmedQuery);
-        if (!normalized) return [];
+        const matching = (regex: string) =>
+            supabase.from('words_db').select(LIST_COLUMNS, { count: 'exact' }).filter('word', 'imatch', regex);
 
-        const { data: rawData, error } = await supabase
-            .rpc('search_words_ranked', {
-                raw_query: trimmedQuery,
-                search_query: normalized
-            })
-            .limit(50);
+        // words that start with the query are listed before those that contain it
+        const results = await Promise.all(
+            [matching(`^${pattern}`), matching(pattern).not('word', 'imatch', `^${pattern}`)].map((list) =>
+                list.order('word').order('id').limit(SEARCH_PAGE_SIZE)
+            )
+        );
 
-        if (error) {
-            console.error(`Supabase error in searchWords: ${error.message}`);
-            return [];
+        const words: Word[] = [];
+        let total = 0;
+        for (const { data, count, error } of results) {
+            if (error) throw new Error(`Supabase error in searchWords: ${error.message}`);
+            words.push(...(data || []).map((w) => processWordRecord(w as WordsDbRow)));
+            total += count ?? 0;
         }
-
-        if (rawData) {
-            return rawData.map((w: WordsDbRow) => processWordRecord(w));
-        }
-        return [];
+        return { words, total };
     },
 
     fetchWordById: async (id: number | string): Promise<Word | null> => {
@@ -208,6 +208,7 @@ export const wordService = {
         return rawData ? processWordRecord(rawData as WordsDbRow) : null;
     },
 
+    // null means there is no such word, a failed request throws
     fetchWordByExact: async (word: string): Promise<Word | null> => {
         const trimmedWord = word?.trim();
         if (!trimmedWord) return null;
@@ -215,41 +216,34 @@ export const wordService = {
         const { data: rawData, error } = await supabase
             .from('words_db')
             .select('*')
-            .ilike('word', trimmedWord)
+            .ilike('word', escapeLike(trimmedWord))
             .limit(1)
             .maybeSingle();
 
-        if (error) {
-            console.error(`Supabase error in fetchWordByExact: ${error.message}`);
-            return null;
-        }
+        if (error) throw new Error(`Supabase error in fetchWordByExact: ${error.message}`);
 
         return rawData ? processWordRecord(rawData as WordsDbRow) : null;
     },
 
-    fetchFilteredWords: async (language: string, period: string, languageMode: 'origin' | 'immediate', limit: number = 1000): Promise<Word[]> => {
-        let query = supabase.from('words_db').select(LIST_COLUMNS);
+    // one page of the matching words, starting after the ones that are already loaded
+    fetchFilteredWords: async (language: string, period: string, languageMode: LanguageMode, offset = 0): Promise<WordList> => {
+        let query = supabase.from('words_db').select(LIST_COLUMNS, { count: 'exact' });
 
-        if (language !== 'Tüm Diller') {
+        if (language !== ALL_LANGUAGES) {
             query = query.eq(languageMode === 'immediate' ? 'immediateLanguage' : 'originLanguage', language);
         }
 
-        const { data: rawData, error } = await query.limit(limit);
+        // the table has no period column, so this follows periodOf
+        const wantedPeriod = normalizePeriodLabel(period);
+        if (wantedPeriod === PERIOD_NAMES.OSMANLI_ONCESI) query = query.lt('oldestDate', OTTOMAN_START);
+        if (wantedPeriod === PERIOD_NAMES.OSMANLI) query = query.gte('oldestDate', OTTOMAN_START).lte('oldestDate', OTTOMAN_END);
+        if (wantedPeriod === PERIOD_NAMES.CUMHURIYET) query = query.or(`oldestDate.gt.${OTTOMAN_END},oldestDate.is.null`);
 
-        if (error) {
-            console.error(`Supabase error in fetchFilteredWords: ${error.message}`);
-            return [];
-        }
+        const { data, count, error } = await query.order('id', { ascending: true }).range(offset, offset + PAGE_SIZE - 1);
 
-        if (rawData) {
-            let processed = rawData.map((w) => processWordRecord(w as WordsDbRow));
-            if (period !== 'Tüm Dönemler') {
-                const normalizedPeriod = normalizePeriodLabel(period);
-                processed = processed.filter(w => normalizePeriodLabel(w.period) === normalizedPeriod);
-            }
-            return processed;
-        }
-        return [];
+        if (error) throw new Error(`Supabase error in fetchFilteredWords: ${error.message}`);
+
+        return { words: (data || []).map((w) => processWordRecord(w as WordsDbRow)), total: count ?? 0 };
     },
 
     fetchDailyWord: async (): Promise<Word | null> => {

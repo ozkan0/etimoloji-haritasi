@@ -1,4 +1,6 @@
+import React from 'react';
 import Head from 'next/head';
+import { SITE_URL } from '../../lib/constants';
 import { Word } from '../../types/types';
 
 interface MetaHeadProps {
@@ -7,7 +9,7 @@ interface MetaHeadProps {
 
 const MetaHead: React.FC<MetaHeadProps> = ({ selectedWord }) => {
   const siteName = 'Etimoloji Haritası';
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || '';
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || SITE_URL;
   const defaultDesc = 'Türkçe kelimelerin kökenlerini coğrafi ve tarihsel bir bağlamda keşfetmenizi sağlayan interaktif harita.';
 
   const title = selectedWord 
@@ -24,7 +26,9 @@ const MetaHead: React.FC<MetaHeadProps> = ({ selectedWord }) => {
       <title>{title}</title>
       <meta name="description" content={description} />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
-      <link rel="icon" href="/favicon.ico" />
+      <link rel="icon" href="/favicon.ico" sizes="32x32" />
+      <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+      <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
       <meta property="og:type" content="website" />
       <meta property="og:url" content={baseUrl} />
@@ -40,4 +44,4 @@ const MetaHead: React.FC<MetaHeadProps> = ({ selectedWord }) => {
   );
 };
 
-export default MetaHead;
+export default React.memo(MetaHead);

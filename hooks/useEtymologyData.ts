@@ -29,6 +29,7 @@ export const useEtymologyData = () => {
 
       seedRef.current = makeSeed();
       const mapW = await wordService.fetchShuffledWords(seedRef.current, 0, MAP_BUFFER_SIZE);
+      if (mapW.length === 0) throw new Error('The word table returned no rows.');
       cursorRef.current = MAP_BUFFER_SIZE;
       setMapWords(mapW);
       setSidebarWords(mapW.slice(0, 20));

@@ -1,4 +1,5 @@
 import React, { createContext, useState, useContext, useEffect, ReactNode } from 'react';
+import { readStorage, writeStorage } from '../lib/storage';
 
 type Theme = 'light' | 'dark';
 
@@ -14,7 +15,7 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
   const [isHydrated, setIsHydrated] = useState(false);
 
   useEffect(() => {
-    const storedTheme = localStorage.getItem('theme') as Theme | null;
+    const storedTheme = readStorage('theme');
     if (storedTheme === 'light' || storedTheme === 'dark') {
       setTheme(storedTheme);
     } else if (window.matchMedia('(prefers-color-scheme: light)').matches) {
@@ -26,7 +27,7 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     if (!isHydrated) return;
     document.body.setAttribute('data-theme', theme);
-    localStorage.setItem('theme', theme);
+    writeStorage('theme', theme);
   }, [theme, isHydrated]);
 
   const toggleTheme = () => {

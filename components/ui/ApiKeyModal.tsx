@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { albertSans } from '../../styles/fonts';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { getGeminiKey, setGeminiKey } from '../../lib/apiKey';
+import { GEMINI_MODEL } from '../../lib/constants';
 
 interface ApiKeyModalProps {
   isOpen: boolean;
@@ -27,18 +29,12 @@ const ApiKeyModal: React.FC<ApiKeyModalProps> = ({ isOpen, onClose }) => {
     }
   }, [isOpen]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
+  useEscapeKey(isOpen, onClose);
 
   if (!isOpen || !mounted) return null;
 
   const themeColor = '#2f86a8';
   const hadKey = getGeminiKey().length > 0;
-  const aiModel = 'gemini-2.5-flash';
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,7 +116,7 @@ const ApiKeyModal: React.FC<ApiKeyModalProps> = ({ isOpen, onClose }) => {
         <form onSubmit={handleSave}>
           <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.85rem', fontWeight: 600, fontFamily: 'var(--font-albert-sans), sans-serif' }}>
             API Anahtarı{' '}
-            <span style={{ fontStyle: 'italic', fontSize: '0.78rem', fontWeight: 500, color: 'var(--sidebar-text-secondary)', opacity: 0.85 }}>({aiModel})</span>
+            <span style={{ fontStyle: 'italic', fontSize: '0.78rem', fontWeight: 500, color: 'var(--sidebar-text-secondary)', opacity: 0.85 }}>({GEMINI_MODEL})</span>
           </label>
           <div style={{ position: 'relative', marginBottom: '10px' }}>
             <input

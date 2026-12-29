@@ -2,6 +2,7 @@
   {
     "language": "Fransızca",
     "representativeCountry": "Fransa",
+    "center": [ 47.2, 2.4 ],
     "boundingBox": [
       42.321,
       -4.79,
@@ -52,6 +53,7 @@
   {
     "language": "Türkçe",
     "representativeCountry": "Türkiye",
+    "center": [ 39.4, 34 ],
     "boundingBox": [
       35.815,
       25.666,
@@ -118,6 +120,7 @@
   {
     "language": "Farsça",
     "representativeCountry": "İran",
+    "center": [ 32.8, 53.5 ],
     "boundingBox": [
       24.894,
       44.032,
@@ -176,6 +179,7 @@
   {
     "language": "İtalyanca",
     "representativeCountry": "İtalya",
+    "center": [ 42.9, 12.4 ],
     "boundingBox": [
       35.493,
       6.627,
@@ -246,6 +250,7 @@
   {
     "language": "İngilizce",
     "representativeCountry": "İngiltere",
+    "center": [ 52.6, -1.5 ],
     "boundingBox": [
       49.911,
       -6.379,
@@ -316,6 +321,7 @@
   {
     "language": "Arapça",
     "representativeCountry": "Suudi Arabistan",
+    "center": [ 24.5, 44.5 ],
     "boundingBox": [
       16.375,
       34.568,
@@ -366,6 +372,7 @@
   {
     "language": "Almanca",
     "representativeCountry": "Almanya",
+    "center": [ 51, 10.2 ],
     "boundingBox": [
       47.27,
       5.866,
@@ -416,6 +423,7 @@
   {
     "language": "Yunanca",
     "representativeCountry": "Yunanistan",
+    "center": [ 39.2, 22.3 ],
     "boundingBox": [
       34.812,
       19.373,
@@ -462,6 +470,7 @@
   {
     "language": "Hırvatça",
     "representativeCountry": "Hırvatistan",
+    "center": [ 45.1, 16.2 ],
     "boundingBox": [
       42.39,
       13.486,
@@ -504,6 +513,7 @@
   {
     "language": "Çekçe",
     "representativeCountry": "Çek Cumhuriyeti",
+    "center": [ 49.8, 15.3 ],
     "boundingBox": [
       48.552,
       12.091,
@@ -542,6 +552,7 @@
   {
     "language": "Japonca",
     "representativeCountry": "Japonya",
+    "center": [ 36.2, 138.3 ],
     "boundingBox": [
       24.225,
       122.934,
@@ -596,6 +607,7 @@
   {
     "language": "İspanyolca",
     "representativeCountry": "İspanya",
+    "center": [ 40.2, -3.8 ],
     "boundingBox": [
       36,
       -9.313,
@@ -650,6 +662,7 @@
   {
     "language": "Latince",
     "representativeCountry": "İtalya (Antik)",
+    "center": [ 41.9, 12.6 ],
     "boundingBox": [
       35.493,
       6.627,
@@ -720,6 +733,7 @@
   {
     "language": "Eski Türkçe",
     "representativeCountry": "Orta Asya (Göktürk/Uygur Bölgesi)",
+    "center": [ 45.5, 73 ],
     "boundingBox": [
       35,
       50,
@@ -762,6 +776,7 @@
   {
     "language": "Orta Türkçe",
     "representativeCountry": "Orta Asya (Özbekistan/Türkmenistan)",
+    "center": [ 41.5, 62.5 ],
     "boundingBox": [
       35,
       50,
@@ -804,67 +819,282 @@
   {
     "language": "Ermenice",
     "representativeCountry": "Ermenistan",
+    "center": [ 40.2, 44.8 ],
     "boundingBox": [ 38.6, 43.1, 41.3, 46.5 ],
     "polygon": [ [ [43.1, 38.6], [46.5, 38.6], [46.5, 41.3], [43.1, 41.3], [43.1, 38.6] ] ]
   },
   {
     "language": "Süryanice",
     "representativeCountry": "Suriye / Levant",
+    "center": [ 35.2, 39.5 ],
     "boundingBox": [ 32.5, 35.8, 37.3, 42.4 ],
     "polygon": [ [ [35.8, 32.5], [42.4, 32.5], [42.4, 37.3], [35.8, 37.3], [35.8, 32.5] ] ]
   },
   {
     "language": "İbranice",
     "representativeCountry": "İsrail",
+    "center": [ 31.5, 35 ],
     "boundingBox": [ 29.5, 33.9, 33.3, 35.9 ],
     "polygon": [ [ [33.9, 29.5], [35.9, 29.5], [35.9, 33.3], [33.9, 33.3], [33.9, 29.5] ] ]
   },
   {
     "language": "Macarca",
     "representativeCountry": "Macaristan",
+    "center": [ 47.2, 19.4 ],
     "boundingBox": [ 45.7, 16.1, 48.6, 22.9 ],
     "polygon": [ [ [16.1, 45.7], [22.9, 45.7], [22.9, 48.6], [16.1, 48.6], [16.1, 45.7] ] ]
   },
   {
     "language": "Soğdca",
     "representativeCountry": "Orta Asya (Maveraünnehir)",
+    "center": [ 39.7, 66.9 ],
     "boundingBox": [ 37, 60, 42, 70 ],
     "polygon": [ [ [60, 37], [70, 37], [70, 42], [60, 42], [60, 37] ] ]
   },
   {
     "language": "Toharca",
     "representativeCountry": "Orta Asya (Tarım Havzası)",
+    "center": [ 41, 82.5 ],
     "boundingBox": [ 36, 75, 43, 90 ],
     "polygon": [ [ [75, 36], [90, 36], [90, 43], [75, 43], [75, 36] ] ]
   },
   {
     "language": "Rusça",
     "representativeCountry": "Rusya",
+    "center": [ 55.7, 38.5 ],
     "boundingBox": [ 41.2, 19.6, 81.8, 169.0 ],
     "polygon": [ [ [19.6, 41.2], [169.0, 41.2], [169.0, 81.8], [19.6, 81.8], [19.6, 41.2] ] ]
   },
   {
     "language": "Slavca",
     "representativeCountry": "Doğu Avrupa",
+    "center": [ 51.5, 27 ],
     "boundingBox": [ 42, 14, 60, 40 ],
     "polygon": [ [ [14, 42], [40, 42], [40, 60], [14, 60], [14, 42] ] ]
   },
   {
     "language": "Kürtçe",
     "representativeCountry": "Mezopotamya",
+    "center": [ 36.9, 43.5 ],
     "boundingBox": [ 34, 38, 39, 47 ],
     "polygon": [ [ [38, 34], [47, 34], [47, 39], [38, 39], [38, 34] ] ]
   },
   {
     "language": "Moğolca",
     "representativeCountry": "Moğolistan",
+    "center": [ 47, 103.5 ],
     "boundingBox": [ 41.5, 87.7, 52.1, 119.9 ],
     "polygon": [ [ [87.7, 41.5], [119.9, 41.5], [119.9, 52.1], [87.7, 52.1], [87.7, 41.5] ] ]
   },
   {
     "language": "Çince",
     "representativeCountry": "Çin",
+    "center": [ 34.3, 110 ],
     "boundingBox": [ 25.0, 100.0, 40.0, 120.0 ],
     "polygon": [ [ [100.0, 25.0], [120.0, 25.0], [120.0, 40.0], [100.0, 40.0], [100.0, 25.0] ] ]
+  },
+  {
+    "language": "Proto-Hint-Avrupa",
+    "representativeCountry": "Pontus-Hazar Bozkırları",
+    "center": [ 48.4, 40.5 ],
+    "boundingBox": [ 46.3, 33, 50.8, 47 ]
+  },
+  {
+    "language": "Hintçe",
+    "representativeCountry": "Hindistan",
+    "center": [ 23.5, 79 ],
+    "boundingBox": [ 15, 74.5, 28, 84 ]
+  },
+  {
+    "language": "Dravidce",
+    "representativeCountry": "Güney Hindistan",
+    "center": [ 11, 78 ],
+    "boundingBox": [ 9, 76.4, 13.5, 79.6 ]
+  },
+  {
+    "language": "Sinhali",
+    "representativeCountry": "Sri Lanka",
+    "center": [ 7.6, 80.7 ],
+    "boundingBox": [ 6.5, 80, 8.8, 81.3 ]
+  },
+  {
+    "language": "Nepalce",
+    "representativeCountry": "Nepal",
+    "center": [ 28.2, 84 ],
+    "boundingBox": [ 27.4, 81.5, 29, 86.5 ]
+  },
+  {
+    "language": "Malayca",
+    "representativeCountry": "Malezya",
+    "center": [ 4, 102.2 ],
+    "boundingBox": [ 1.8, 101, 6, 103.4 ]
+  },
+  {
+    "language": "Korece",
+    "representativeCountry": "Kore",
+    "center": [ 36.4, 127.9 ],
+    "boundingBox": [ 35, 126.7, 38, 129.2 ]
+  },
+  {
+    "language": "Portekizce",
+    "representativeCountry": "Portekiz",
+    "center": [ 39.6, -8 ],
+    "boundingBox": [ 37.3, -8.8, 41.9, -7 ]
+  },
+  {
+    "language": "Hollandaca",
+    "representativeCountry": "Hollanda",
+    "center": [ 52.2, 5.4 ],
+    "boundingBox": [ 51.5, 4.3, 53.2, 6.7 ]
+  },
+  {
+    "language": "Norsça",
+    "representativeCountry": "İskandinavya",
+    "center": [ 59.6, 10.2 ],
+    "boundingBox": [ 56, 8.5, 62, 16 ]
+  },
+  {
+    "language": "Kelt dilleri",
+    "representativeCountry": "İrlanda",
+    "center": [ 53.3, -7.9 ],
+    "boundingBox": [ 51.8, -10, 55, -6.2 ]
+  },
+  {
+    "language": "Bulgarca",
+    "representativeCountry": "Bulgaristan",
+    "center": [ 42.7, 25.2 ],
+    "boundingBox": [ 41.6, 22.8, 43.7, 27.6 ]
+  },
+  {
+    "language": "Sırpça",
+    "representativeCountry": "Sırbistan",
+    "center": [ 44, 20.8 ],
+    "boundingBox": [ 42.8, 19.4, 45.8, 22.3 ]
+  },
+  {
+    "language": "İlliryaca",
+    "representativeCountry": "Batı Balkanlar",
+    "center": [ 43.2, 18.2 ],
+    "boundingBox": [ 42.3, 17, 44.2, 19.6 ]
+  },
+  {
+    "language": "Lehçe",
+    "representativeCountry": "Polonya",
+    "center": [ 52, 19.3 ],
+    "boundingBox": [ 50, 15.5, 53.9, 23.2 ]
+  },
+  {
+    "language": "Romence",
+    "representativeCountry": "Romanya",
+    "center": [ 45.9, 25 ],
+    "boundingBox": [ 44, 22.5, 47.6, 27.6 ]
+  },
+  {
+    "language": "Arnavutça",
+    "representativeCountry": "Arnavutluk",
+    "center": [ 41.1, 20.1 ],
+    "boundingBox": [ 39.9, 19.6, 42.4, 20.8 ]
+  },
+  {
+    "language": "Çingenece",
+    "representativeCountry": "Balkanlar",
+    "center": [ 42.2, 22.6 ],
+    "boundingBox": [ 41.2, 21, 43.8, 25.5 ]
+  },
+  {
+    "language": "Gürcüce",
+    "representativeCountry": "Gürcistan",
+    "center": [ 42, 43.8 ],
+    "boundingBox": [ 41.5, 41.9, 42.9, 46 ]
+  },
+  {
+    "language": "Abhazca",
+    "representativeCountry": "Kuzeybatı Kafkasya",
+    "center": [ 43.3, 41.6 ],
+    "boundingBox": [ 42.9, 40.3, 43.9, 43.5 ]
+  },
+  {
+    "language": "Hititçe",
+    "representativeCountry": "Orta Anadolu",
+    "center": [ 40, 34.6 ],
+    "boundingBox": [ 39, 33.5, 40.8, 36 ]
+  },
+  {
+    "language": "Eski Mısır dili",
+    "representativeCountry": "Mısır",
+    "center": [ 27.2, 31.2 ],
+    "boundingBox": [ 24, 30.5, 30.8, 33 ]
+  },
+  {
+    "language": "Berberice",
+    "representativeCountry": "Kuzey Afrika",
+    "center": [ 33, 1 ],
+    "boundingBox": [ 30, -8, 35.5, 8 ]
+  },
+  {
+    "language": "Habeşçe",
+    "representativeCountry": "Etiyopya",
+    "center": [ 9.5, 39 ],
+    "boundingBox": [ 7, 36.5, 14, 41.5 ]
+  },
+  {
+    "language": "Swahili",
+    "representativeCountry": "Doğu Afrika",
+    "center": [ -5, 37.5 ],
+    "boundingBox": [ -8, 36, -2, 39 ]
+  },
+  {
+    "language": "Tshiluba",
+    "representativeCountry": "Kongo",
+    "center": [ -6, 22.4 ],
+    "boundingBox": [ -8, 20.5, -4.5, 24 ]
+  },
+  {
+    "language": "Kimbundu",
+    "representativeCountry": "Angola",
+    "center": [ -9.3, 15 ],
+    "boundingBox": [ -12, 13.8, -7.5, 17.5 ]
+  },
+  {
+    "language": "Malagasy",
+    "representativeCountry": "Madagaskar",
+    "center": [ -19, 46.7 ],
+    "boundingBox": [ -24.5, 44.5, -15.5, 48.5 ]
+  },
+  {
+    "language": "bir Avustralya yerli dili",
+    "representativeCountry": "Avustralya",
+    "center": [ -25, 134 ],
+    "boundingBox": [ -32, 122, -18, 145 ]
+  },
+  {
+    "language": "Quechua",
+    "representativeCountry": "Peru",
+    "center": [ -13.5, -72.2 ],
+    "boundingBox": [ -15, -76, -9, -71.5 ]
+  },
+  {
+    "language": "Tupi-Guarani",
+    "representativeCountry": "Brezilya",
+    "center": [ -14, -50 ],
+    "boundingBox": [ -22, -56, -8, -42 ]
+  },
+  {
+    "language": "Karib",
+    "representativeCountry": "Karayipler",
+    "center": [ 18.8, -70.5 ],
+    "boundingBox": [ 18, -73, 19.9, -69 ]
+  },
+  {
+    "language": "Nahuatl",
+    "representativeCountry": "Meksika",
+    "center": [ 19.4, -99.1 ],
+    "boundingBox": [ 17.5, -101, 21.5, -97.5 ]
+  },
+  {
+    "language": "Micmac",
+    "representativeCountry": "Kanada",
+    "center": [ 45.2, -63 ],
+    "boundingBox": [ 44, -65.5, 46.5, -61 ]
   }
 ]
